@@ -101,6 +101,11 @@ target_include_directories(eagler_common_output_path_test PRIVATE ../include)
 eagler_link_file_identity(eagler_common_output_path_test)
 add_test(NAME eagler-common.output-path COMMAND eagler_common_output_path_test)
 
+add_executable(eagler_common_music_file_test music-file-test.cpp)
+target_compile_features(eagler_common_music_file_test PRIVATE cxx_std_17)
+target_include_directories(eagler_common_music_file_test PRIVATE ../include)
+add_test(NAME eagler-common.music-file COMMAND eagler_common_music_file_test)
+
 add_executable(eagler_common_frame_deadline_test frame-deadline-test.cpp)
 target_compile_features(eagler_common_frame_deadline_test PRIVATE cxx_std_17)
 target_include_directories(eagler_common_frame_deadline_test PRIVATE ../include)
