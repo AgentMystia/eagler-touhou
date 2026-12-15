@@ -58,12 +58,14 @@ android {
                 .orElse(runtimeCatalog.getValue("defaultRuntime") as String).get().split(",")
             require(runtimes.all { it in androidRuntimes }) { "Unsupported Android runtime" }
             require(runtimes.distinct().size == runtimes.size) { "Duplicate Android runtime" }
-            arguments.addAll(listOf("-DEAGLER_ANDROID_PORT=${runtimes.joinToString(";")}", "-DBUILD_TESTING=OFF", "-DANDROID_STL=c++_shared", "-DEAGLER_ANDROID_ASSET_DIR=${runtimeAssets.get().asFile.absolutePath}"))
+            // CMake expands these paths in source lists. Windows backslashes
+            // can otherwise turn into invalid escapes in add_library().
+            arguments.addAll(listOf("-DEAGLER_ANDROID_PORT=${runtimes.joinToString(";")}", "-DBUILD_TESTING=OFF", "-DANDROID_STL=c++_shared", "-DEAGLER_ANDROID_ASSET_DIR=${runtimeAssets.get().asFile.invariantSeparatorsPath}"))
             var withRooms = false
             for ((runtime, entry) in androidRuntimes) {
                 val room = entry.getValue("room") as String
                 val property = "eagler${runtime.replaceFirstChar { it.uppercaseChar() }}RoomManifest"
-                val manifestPath = providers.gradleProperty(property).orNull?.let { file(it).absolutePath }
+                val manifestPath = providers.gradleProperty(property).orNull?.let { file(it).invariantSeparatorsPath }
                 if (room == "none") {
                     require(manifestPath == null) { "$runtime does not support rooms" }
                     continue
@@ -78,7 +80,7 @@ android {
             }
             if (withRooms) {
                 require(roomDeps.isPresent) { "Android multiplayer requires its shared native dependencies" }
-                arguments.add("-DEAGLER_ANDROID_ROOM_DEPS=${file(roomDeps.get()).absolutePath}")
+                arguments.add("-DEAGLER_ANDROID_ROOM_DEPS=${file(roomDeps.get()).invariantSeparatorsPath}")
             }
             targets.addAll(runtimes.map { androidRuntimes.getValue(it).getValue("target") as String })
         } }
