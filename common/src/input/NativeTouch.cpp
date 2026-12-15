@@ -130,7 +130,9 @@ void Geometry(SDL_Window* window){
         b.visible=state.controls.enabled;
     }
     if(state.game.responsiveDefaults&&!profile.value("custom",false)){
-        const bool portrait=height>width;const float left=portrait?8.f:56.f;
+        const bool portrait=height>width;
+        // Anchor both columns after the gesture inset, so C moves with Bomb.
+        const float left=std::max(portrait?8.f:56.f,sx+6);
         const auto place=[&](Control c,float x,float y,float w,float h){
             auto& b=state.boxes[c];
             b.w=w;

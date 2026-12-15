@@ -35,11 +35,12 @@ void main() {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
     final prefs = GamePreferenceStore(KeyValueStore());
-    for (final id in ['th08', 'th09', 'th10']) {
+    for (final id in ['th08', 'th09', 'th10', 'th11']) {
       final touch = await prefs.touch.load(id);
       for (final (size, safe) in [
         (const Size(360, 720), const Rect.fromLTRB(30, 24, 330, 696)),
         (const Size(720, 360), const Rect.fromLTRB(30, 24, 690, 336)),
+        (const Size(720, 360), const Rect.fromLTRB(68, 24, 690, 336)),
         (const Size(640, 320), const Rect.fromLTRB(24, 8, 616, 280)),
       ]) {
         final template =
@@ -55,6 +56,11 @@ void main() {
         expect(focus.top - fire.bottom, closeTo(8, 0.001), reason: id);
         expect(bomb.top - focus.bottom, closeTo(8, 0.001), reason: id);
         expect(bomb.bottom, lessThanOrEqualTo(safe.bottom - 6));
+        if (touch.catalog.functionGames.contains(id)) {
+          final action = button(TouchControl.function);
+          expect(action.left - bomb.right, closeTo(8, 0.001), reason: id);
+          expect(action.top, closeTo(bomb.top, 0.001), reason: id);
+        }
       }
     }
   });
