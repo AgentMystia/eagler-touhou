@@ -54,7 +54,7 @@ jobs:
     needs: scope
     if: ${{ needs.scope.outputs.frontend == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
     - uses: actions/checkout@v7
       with:
@@ -66,6 +66,7 @@ jobs:
           ports/th09/web/sdl-runtime
           ports/th128/site
           ports/th143/web
+          services/relay/src
           tools/browser
           tools/testing
     - uses: actions/setup-node@v7
@@ -99,10 +100,12 @@ jobs:
       run: >-
         bun --bun run vitest run --project unit tests/react-main/metadata-service.test.mjs
         -t 'th16 restores the built-in practice option'
-    - name: Verify room installation lifecycle
+    - name: Verify all mounted browser sessions
       run: >-
-        bun --bun run vitest run --project unit tests/react-main/browser-session-mounted.test.mjs
-        -t 'first room acknowledgement|importing after directory Create|room installation keeps visible|joining a room with no game|room settings reload overlay|iPhone game import'
+        bun --bun run vitest run --project unit --maxWorkers=1
+        tests/react-main/browser-session-mounted.test.mjs
+        tests/react-main/player-layout-updates.test.mjs
+        tests/react-main/touch-editor-selects.test.mjs
     - name: Verify installation policy and metadata revalidation
       run: >-
         bun --bun run vitest run --project repository --maxWorkers=1

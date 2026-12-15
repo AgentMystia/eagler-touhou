@@ -580,6 +580,7 @@ for (const locale of ['zh-CN', 'en']) test(`touch startup: ${locale} enable-and-
   await React.act(async () => {session.setLocale(locale);});
   await click('#launch');
   assert.equal(session.getPlayerMode(), 'singleplayer');
+  assert.equal(node('#decisionDialog').open, true);
   assert.equal(node('#decisionTitle').textContent, locale === 'zh-CN' ? '未启用触控' : 'Touch controls are disabled');
   if (locale === 'zh-CN') {
     assert.equal(node('#decisionMessage').textContent, '如果您只有触屏而没有外接键盘或是其他输入设备，您将无法正常进行游戏');
@@ -648,7 +649,9 @@ test('touch startup: enabled controls skip the reminder', async () => {
     storage.values.set(api.gamePreferenceStorageKey('th06'), JSON.stringify({music: 'none', options: {touchEnabled: true}}));
   }});
   await React.act(async () => {api.getTestSession().setLocale('en');});
-  await click('#launch'); assert.match(node('#decisionMessage').textContent, /without music/i);
+  await click('#launch');
+  await until(() => node('#decisionDialog').open, 'enabled controls go directly to the music confirmation');
+  assert.match(node('#decisionMessage').textContent, /without music/i);
 });
 
 for (const choice of ['confirm', 'secondary']) test(`touch startup: room player ${choice} settles input before readiness`, async () => {
