@@ -636,8 +636,7 @@ int main(int argc,char** argv){
 #ifdef __ANDROID__
     initialize_android_touch(set_touch_volume);
 #endif
-    constexpr auto touch_controls=eagler::touch::GameControls{eagler::touch::FireMode::Toggle,false};
-    if(!eagler::touch::Configure(options.touch_config.c_str(),touch_controls))return 1;
+    if(!eagler::touch::Configure(options.touch_config.c_str()))return 1;
 #ifndef __ANDROID__
     eagler::audio::LauncherVolume::BindTouch<set_touch_volume>();
 #endif

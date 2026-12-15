@@ -252,7 +252,8 @@ int app_main(int argc, char** argv) {
 #ifdef __ANDROID__
     initialize_android_touch(th09::sdl::set_touch_volume);
 #endif
-    constexpr auto touch_controls = eagler::touch::GameControls{eagler::touch::FireMode::Held,false};
+    // Match the launcher's responsive defaults while keeping hold-to-fire.
+    constexpr auto touch_controls = eagler::touch::GameControls{eagler::touch::FireMode::Held};
     if (!eagler::touch::Configure(touch_config.u8string().c_str(),touch_controls)) return 2;
 #ifndef __ANDROID__
     eagler::audio::LauncherVolume::BindTouch<th09::sdl::set_touch_volume>();
