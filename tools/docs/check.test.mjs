@@ -23,6 +23,14 @@ const capabilitySource = readFileSync(new URL('../../launcher/src/contracts/adap
 const requiredContracts = extractRequiredBehaviorContracts(capabilitySource);
 const port = portDefinitions().find(item => item.game === 'th06');
 
+test('the ports guide lists each registered game once, including test builds', () => {
+  const guide = readFileSync(new URL('../../ports/README.md', import.meta.url), 'utf8');
+  const rows = [...guide.matchAll(/^\|\s*(th\w+)\s*\|/gm)].map(match => match[1]);
+  const games = new Set(portDefinitions().map(item => item.game));
+  for (const game of games) assert.ok(rows.includes(game), `ports/README.md is missing ${game}`);
+  assert.equal(rows.length, new Set(rows).size, 'duplicate game rows in ports/README.md');
+});
+
 test('TH05 source adaptation records cover both Runtime variants', () => {
   const ports = portDefinitions();
   assert.deepEqual(ports.filter(item => item.game === 'th05').map(({directory,variants}) => [directory,variants]),
