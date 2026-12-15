@@ -67,15 +67,17 @@ if(EAGLER_COMMON_NATIVE_ROOM)
     target_compile_definitions(eagler_common_native_room_lifecycle_test PRIVATE EXPECT_WEBRTC=$<BOOL:${EAGLER_COMMON_NATIVE_WEBRTC}>)
     add_test(NAME eagler-common.native-room-lifecycle COMMAND eagler_common_native_room_lifecycle_test)
     set_tests_properties(eagler-common.native-room-lifecycle PROPERTIES TIMEOUT 25)
+
+    # Spectator publication and TLS signaling also ship in UDP-only rooms.
+    add_executable(eagler_common_native_stage_transport_test native-stage-transport-test.cpp)
+    target_compile_definitions(eagler_common_native_stage_transport_test PRIVATE EXPECT_WEBRTC=$<BOOL:${EAGLER_COMMON_NATIVE_WEBRTC}>)
+    target_link_libraries(eagler_common_native_stage_transport_test PRIVATE eagler::native_peer_transport eagler::websocket_sdk)
+    add_test(NAME eagler-common.native-stage-transport COMMAND eagler_common_native_stage_transport_test)
+    set_tests_properties(eagler-common.native-stage-transport PROPERTIES TIMEOUT 60)
 endif()
 
 if(EAGLER_COMMON_NATIVE_ROOM AND TARGET eagler::native_webrtc)
-    add_executable(eagler_common_native_stage_transport_test native-stage-transport-test.cpp)
     target_include_directories(eagler_common_native_stage_transport_test PRIVATE ../transport/webrtc)
-    target_link_libraries(eagler_common_native_stage_transport_test PRIVATE eagler::native_peer_transport LibDataChannel::LibDataChannel)
-    add_test(NAME eagler-common.native-stage-transport COMMAND eagler_common_native_stage_transport_test)
-    set_tests_properties(eagler-common.native-stage-transport PROPERTIES TIMEOUT 60)
-
     add_executable(eagler_common_native_route_failure_test native-route-failure-test.cpp)
     target_include_directories(eagler_common_native_route_failure_test PRIVATE ../transport/webrtc)
     target_link_libraries(eagler_common_native_route_failure_test PRIVATE eagler::native_peer_transport LibDataChannel::LibDataChannel)
@@ -470,16 +472,19 @@ add_executable(eagler_common_extrapolation_test ../testkit/extrapolation-check.c
 target_link_libraries(eagler_common_extrapolation_test PRIVATE eagler::netplay_headers)
 add_test(NAME eagler-common.extrapolation COMMAND eagler_common_extrapolation_test)
 
-if(EAGLER_COMMON_NATIVE_ROOM AND TARGET eagler::native_webrtc)
+if(TARGET eagler_common_native_stage_transport_test)
     find_program(EAGLER_COMMON_TEST_OPENSSL NAMES openssl openssl.exe HINTS "${OPENSSL_ROOT_DIR}/bin")
     if(EAGLER_COMMON_NODE_EXECUTABLE AND EAGLER_COMMON_TEST_OPENSSL)
-        if(_eagler_datachannel_links MATCHES "OpenSSL::")
+        if(TARGET eagler_websocket_sdk OR _eagler_datachannel_links MATCHES "OpenSSL::")
             add_test(NAME eagler-common.native-stage-transport.tls
                 COMMAND "${EAGLER_COMMON_NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/native-stage-tls.mjs"
                     "$<TARGET_FILE:eagler_common_native_stage_transport_test>" "${EAGLER_COMMON_TEST_OPENSSL}")
             set_tests_properties(eagler-common.native-stage-transport.tls PROPERTIES TIMEOUT 60)
         endif()
     endif()
+endif()
+
+if(EAGLER_COMMON_NATIVE_ROOM AND TARGET eagler::native_webrtc)
     add_executable(eagler_common_swarm_turn_helper desktop-swarm-turn-helper.cpp)
     target_compile_features(eagler_common_swarm_turn_helper PRIVATE cxx_std_17)
     target_link_libraries(eagler_common_swarm_turn_helper PRIVATE nlohmann_json::nlohmann_json)

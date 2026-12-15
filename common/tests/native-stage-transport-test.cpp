@@ -1,5 +1,7 @@
 #include <eagler/netplay/NativeStagePeerTransport.hpp>
+#if EXPECT_WEBRTC
 #include "NativePeerTransport.hpp"
+#endif
 #include <nlohmann/json.hpp>
 #include <rtc/websocketserver.hpp>
 
@@ -84,6 +86,7 @@ void verifyTlsRejection() {
     std::puts("TLS certificate rejected");
 }
 
+#if EXPECT_WEBRTC
 void verifyRouteActivity() {
     auto collector = std::make_shared<Collector>();
     rtc::WebSocketServer server(serverConfiguration());
@@ -230,6 +233,8 @@ void verifyRouteActivity() {
     server.stop();
 }
 
+#endif
+
 void verifyUnreadClose() {
     auto collector = std::make_shared<Collector>();
     rtc::WebSocketServer server(serverConfiguration());
@@ -282,7 +287,7 @@ void verify(bool releasePresence, bool graceful = true) {
         owner->streams.push_back(std::move(stream));
     });
 
-    Netplay::NativeStagePeerTransport publisher("native-stage-test");
+    Netplay::NativeStagePeerTransport publisher("native-stage-test", {!EXPECT_WEBRTC, false});
     const auto url = serverUrl(server.port()) + "/?case=tail";
     require(publisher.Connect(url.c_str(), 0, 2, true), "publisher rejected connection");
     wait([&] { publisher.Pump(); return publisher.SpectatorState() == 1; }, "stage socket did not open");
@@ -375,7 +380,10 @@ int main(int argc, char** argv) {
             tlsKey = argv[3];
             if (!std::strcmp(argv[1], "--tls-reject")) { verifyTlsRejection(); return 0; }
         }
-        verify(false); verify(true); verify(false, false); verifyUnreadClose(); verifyRouteActivity();
+        verify(false); verify(true); verify(false, false); verifyUnreadClose();
+#if EXPECT_WEBRTC
+        verifyRouteActivity();
+#endif
     }
     catch (const std::exception& error) { std::fprintf(stderr, "%s\n", error.what()); return 1; }
 }
