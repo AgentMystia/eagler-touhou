@@ -22,11 +22,12 @@ struct Paths {
     std::string language,music;
     std::string language_file(const std::string& name)const;
     std::string data_file(const char* name)const{return data+"/"+name;}
+    std::string runtime_file(const char* name)const;
     std::string font_file(const char* name)const{
 #ifdef __EMSCRIPTEN__
         return std::string("/")+name;
 #else
-        return data_file(name);
+        return runtime_file(name);
 #endif
     }
     std::string save_file(const char* name)const{return save+"/"+name;}

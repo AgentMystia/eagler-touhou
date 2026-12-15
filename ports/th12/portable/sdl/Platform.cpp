@@ -5,6 +5,7 @@
 #include <cstdarg>
 #include <ctime>
 #include <filesystem>
+#include <string_view>
 #include <algorithm>
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
@@ -29,6 +30,19 @@ fs::path native_path(const std::string& value){return fs::path(std::u8string(rei
 std::string sdl_path(char* value){if(!value)return {};std::string out=value;SDL_free(value);return out;}
 }
 Paths& paths(){static Paths p;return p;}
+// Desktop installs keep shared files beside the host, independently of
+// --data-dir. Explicit data files still take precedence over bundled ones.
+std::string Paths::runtime_file(const char* name)const{
+    const auto local=data_file(name);
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(__SWITCH__)
+    if(exists(local))return local;
+    if(const char* base=SDL_GetBasePath()){
+        const auto bundled=std::string(base)+(std::string_view(name)=="msgothic.ttc"?"fonts/":"")+name;
+        if(exists(bundled))return bundled;
+    }
+#endif
+    return local;
+}
 std::string Paths::language_file(const std::string& name)const{
     const auto overlay=language.empty()?data_file("thcrap/th12"):language;
     return overlay+"/"+name;
