@@ -40,8 +40,11 @@ int main() try {
             auto state = owner.lock();
             if (!socket || !state) return;
             const auto path = socket->path().value_or("");
-            if (path.find("nativeUdp=1") == std::string::npos ||
-                (path.find("rtcStartup=1") != std::string::npos) != bool(EXPECT_WEBRTC))
+            const bool pair = path.find("/three") != 0;
+            const bool udp = pair && path.find("/no-udp") != 0;
+            if ((path.find("nativeUdp=1") != std::string::npos) != udp ||
+                (path.find("udpSwitch=1") != std::string::npos) != udp ||
+                (path.find("rtcStartup=1") != std::string::npos) != (pair && EXPECT_WEBRTC))
                 state->wrongCapabilities = true;
             if (path.find("/pending") == 0) ++state->pending;
             else if (path.find("/drop") == 0) socket->close();
@@ -58,6 +61,25 @@ int main() try {
         room.Connect(origin + path + "?signal=1","mock-room",0,2,false,"auto",{true,false});
     };
     const auto failed = [&] { room.Pump(); return room.Failed(); };
+    // Only a pair with an explicit capability can negotiate native UDP.
+    // A WebSocket-only build must reject other rooms before opening a socket.
+    for (const bool pair : {false, true}) {
+        const auto path = pair ? "/no-udp" : "/three";
+        try {
+            room.Connect(origin + path, "mock-room", 0, pair ? 2 : 3, false, "auto", {!pair,false});
+            if (!EXPECT_WEBRTC) throw std::runtime_error("unsupported room accepted");
+            wait(failed, "RTC-only connection was lost");
+            if (room.LastError() != "replacement rejected")
+                throw std::runtime_error("unexpected RTC-only result");
+        } catch (const std::invalid_argument&) {
+            if (EXPECT_WEBRTC) throw;
+        }
+    }
+    {
+        std::lock_guard lock(endpoints->mutex);
+        if (endpoints->sockets.size() != (EXPECT_WEBRTC ? 2u : 0u))
+            throw std::runtime_error("unexpected signaling connection count");
+    }
     start("/pending");
     wait([&] { return endpoints->pending == 1; },"first worker did not connect");
     start("/replace");
