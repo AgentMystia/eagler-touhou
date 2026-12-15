@@ -126,6 +126,11 @@ target_compile_features(eagler_common_music_file_test PRIVATE cxx_std_17)
 target_include_directories(eagler_common_music_file_test PRIVATE ../include)
 add_test(NAME eagler-common.music-file COMMAND eagler_common_music_file_test)
 
+add_executable(eagler_common_desktop_font_asset_test desktop-font-asset-test.cpp)
+target_compile_features(eagler_common_desktop_font_asset_test PRIVATE cxx_std_17)
+target_include_directories(eagler_common_desktop_font_asset_test PRIVATE ../include)
+add_test(NAME eagler-common.desktop-font-asset COMMAND eagler_common_desktop_font_asset_test)
+
 add_executable(eagler_common_frame_deadline_test frame-deadline-test.cpp)
 target_compile_features(eagler_common_frame_deadline_test PRIVATE cxx_std_17)
 target_include_directories(eagler_common_frame_deadline_test PRIVATE ../include)
