@@ -138,10 +138,14 @@ void Geometry(SDL_Window* window){
             b.x=sx+offset(x-sx+w/2,w,sw);
             b.y=sy+offset(y-sy+h/2,h,sh);
         };
-        place(Focus,left,portrait?height-176:height/2-28,136,56);
-        place(Fire,left,portrait?height-244:height/2-96,64,60);
-        place(Bomb,left,portrait?height-112:height/2+36,96,96);
-        place(Function,left+104,portrait?height-112:height/2+36,64,64);
+        // Keep both 8-unit gaps when the bottom gesture inset lifts Bomb.
+        constexpr float actionsHeight=60+8+56+8+96;
+        const float top=std::clamp(portrait?height-244:height/2-96,
+            sy+6,std::max(sy+6,sy+sh-actionsHeight-6));
+        place(Fire,left,top,64,60);
+        place(Focus,left,top+68,136,56);
+        place(Bomb,left,top+132,96,96);
+        place(Function,left+104,top+132,64,64);
         const float stick=width<=760?112:128,edge=width<=760?10:18;
         place(Joystick,edge,height-edge-stick,stick,stick);
         place(Escape,12,12,44,44);place(Restart,width<=760?8:10,width<=760?58:60,width<=760?40:42,width<=760?40:42);

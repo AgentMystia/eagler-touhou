@@ -48,27 +48,18 @@ TouchProfile responsiveTouchDefaults(
   }
 
   final left = portrait ? 8.0 : 56.0;
-  place(
-    TouchControl.focus,
-    left,
-    portrait ? size.height - 176 : size.height / 2 - 28,
-    136,
-    56,
-  );
-  place(
-    TouchControl.fire,
-    left,
-    portrait ? size.height - 244 : size.height / 2 - 96,
-    64,
-    60,
-  );
-  place(
-    TouchControl.bomb,
-    left,
-    portrait ? size.height - 112 : size.height / 2 + 36,
-    96,
-    96,
-  );
+  // Move the default group together, as in NativeTouch.cpp. Clamping each
+  // button separately would push Bomb into Focus above the gesture inset.
+  const actionsHeight = 60 + 8 + 56 + 8 + 96;
+  final top = (portrait ? size.height - 244 : size.height / 2 - 96)
+      .clamp(
+        safe.top + 6,
+        math.max(safe.top + 6, safe.bottom - actionsHeight - 6),
+      )
+      .toDouble();
+  place(TouchControl.fire, left, top, 64, 60);
+  place(TouchControl.focus, left, top + 68, 136, 56);
+  place(TouchControl.bomb, left, top + 132, 96, 96);
   final narrow = size.width <= 760;
   final stick = touchControlSize(template, TouchControl.joystick, size);
   final edge = narrow ? 10.0 : 18.0;
