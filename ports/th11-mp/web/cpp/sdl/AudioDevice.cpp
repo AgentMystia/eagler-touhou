@@ -39,6 +39,11 @@ float volume(i32 db){return eagler::audio::DirectSoundGain(db);}
 struct AudioDevice::Impl {
     struct Voice {
         ma_decoder decoder{};ma_sound sound{};
+        void set_effect_volume(i32 db){
+            const float gain=volume(db);
+            web_sfx::volume(&sound,gain);
+            ma_sound_set_volume(&sound,gain);
+        }
 #ifndef __EMSCRIPTEN__
         std::unique_ptr<void,decltype(&SDL_free)> encoded{nullptr,SDL_free};
 #endif
@@ -50,6 +55,7 @@ struct AudioDevice::Impl {
     bool spectator_silent=false;
 #endif
     std::array<std::unique_ptr<Voice>,56> sounds;std::array<std::vector<u8>,46> samples;std::unique_ptr<Voice> music;
+    i32 applied_effects_volume=100;
     std::vector<u8> formats;i32 track=-1,pending_track=-1,fade=0,fade_total=0;ma_uint64 pending_frames=0;bool music_retry=false;mutable u32 stats[9]{};
     // Impl lifetime, never journaled: version, words, successful/failed starts,
     // last ma_result/handle, invalid handles, fixed capacity; 56 counts per kind.
@@ -201,7 +207,16 @@ void AudioDevice::refresh_volume(){auto& a=*impl;const MixerLock lock(a.stream);
 #ifndef __EMSCRIPTEN__
  a.pending_enabled=music_enabled;
 #endif
- if(a.music)ma_sound_set_volume(&a.music->sound,music_enabled?volume(SoundEffects::adjusted_volume(a.fade?a.fade*5000/a.fade_total-5000:0,music_volume,true)):0.f);}
+    if(a.music)ma_sound_set_volume(&a.music->sound,music_enabled?volume(SoundEffects::adjusted_volume(a.fade?a.fade*5000/a.fade_total-5000:0,music_volume,true)):0.f);
+    // The normal play path sets the initial gain. Refresh existing voices only
+    // on slider changes, including Web Audio voices outside the SDL mixer.
+    if(a.applied_effects_volume!=effects.master_volume){
+        a.applied_effects_volume=effects.master_volume;
+        for(size_t i=0;i<a.sounds.size();++i)if(auto& voice=a.sounds[i]){
+            voice->set_effect_volume(SoundEffects::adjusted_volume(sound_definitions[i].volume,effects.master_volume));
+        }
+    }
+}
 void AudioDevice::resource_changed(){const MixerLock lock(impl->stream);if(impl->pending_track>=0)impl->music_retry=true;}
 bool AudioDevice::update(){
     auto& a=*impl;{const MixerLock lock(a.stream);
@@ -299,7 +314,7 @@ void AudioDevice::spectator_silent(bool quiet){
 void AudioDevice::sound_stop(u32 n){const MixerLock lock(impl->stream);if(auto* v=impl->voice(n)){web_sfx::stop(&v->sound);ma_sound_stop(&v->sound);}}
 void AudioDevice::sound_position(u32 n,u32 frame){const MixerLock lock(impl->stream);if(auto* v=impl->voice(n)){web_sfx::seek(&v->sound,frame,44100);ma_sound_seek_to_pcm_frame(&v->sound,frame);}}
 void AudioDevice::sound_pan(u32 n,i32 value){const MixerLock lock(impl->stream);if(auto* v=impl->voice(n)){ma_sound_set_pan_mode(&v->sound,ma_pan_mode_balance);const float pan=value>=0?1.f-std::pow(10.f,-float(value)/2000.f):std::pow(10.f,float(value)/2000.f)-1.f;web_sfx::pan(&v->sound,pan);ma_sound_set_pan(&v->sound,pan);}}
-void AudioDevice::sound_volume(u32 n,i32 value){const MixerLock lock(impl->stream);if(auto* v=impl->voice(n)){web_sfx::volume(&v->sound,volume(value));ma_sound_set_volume(&v->sound,volume(value));}}
+void AudioDevice::sound_volume(u32 n,i32 value){const MixerLock lock(impl->stream);if(auto* v=impl->voice(n))v->set_effect_volume(value);}
 void AudioDevice::sound_play(u32 n){const MixerLock lock(impl->stream);
     auto& a=*impl;
 #ifdef TH11_MULTIPLAYER
