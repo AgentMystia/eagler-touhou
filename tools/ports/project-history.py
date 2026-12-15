@@ -148,11 +148,10 @@ def project(git, head, game, write_refs=False, track_normal=False):
         if not directory or not split:
             continue
         directory = directory.rstrip("/")
-        if (trailers.get(b"Port-History-Writeback") == b"1"
-                and len(parents) == 2 and split != parents[1]):
-            # Rewritten write-backs may still name the old split. A foreign
-            # port can itself contain runtimes/ paths, so identify its actual
-            # parent by matching the entire directory before projecting.
+        if trailers.get(b"Port-History-Writeback") == b"1" and len(parents) == 2:
+            # A split trailer may be stale after rewriting, or name the right
+            # parent despite extra files. Only an exact tree match authorizes
+            # treating the second parent's history as a foreign port.
             if git.subtree(tree, directory) != git.commit(parents[1])[0]:
                 continue
             split = parents[1]

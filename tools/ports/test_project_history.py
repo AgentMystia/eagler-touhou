@@ -124,6 +124,12 @@ class ProjectionTests(unittest.TestCase):
         mismatch = self.commit(files, [self.global_change, actual], message)
         with self.assertRaisesRegex(RuntimeError, "Unanchored directory history"):
             self.project(mismatch)
+        # An up-to-date split trailer identifies the parent, but does not
+        # prove the write-back contains exactly that parent's tree.
+        current = message.replace(obsolete, actual)
+        mismatch = self.commit(files, [self.global_change, actual], current)
+        with self.assertRaisesRegex(RuntimeError, "Unanchored directory history"):
+            self.project(mismatch)
 
     def test_native_merge_writeback_and_next_update(self):
         report = self.project(write=True)
