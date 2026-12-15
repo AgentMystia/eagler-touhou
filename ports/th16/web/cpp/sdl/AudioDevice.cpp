@@ -30,6 +30,7 @@
 
 #include "AudioDevice.hpp"
 #include "../game/Utf8Path.hpp"
+#include <eagler/audio/DirectSoundGain.hpp>
 #include <eagler/audio/MusicFile.hpp>
 #if TH_ENABLE_THPRAC
 #include "BgmPitch.hpp"
@@ -62,8 +63,8 @@ namespace {
 constexpr u32 kMixRate = 44100;
 constexpr u32 kMixChannels = 2;
 
-// DirectSound 百分之一 dB → 线性增益
-float amplitude(i32 hundredths_db) { return std::pow(10.0f, float(hundredths_db) / 2000.0f); }
+// BGM 与 SE 曲线均以 DSBVOLUME_MIN (-10000) 表示静音。
+float amplitude(i32 hundredths_db) { return eagler::audio::DirectSoundGain(hundredths_db); }
 
 // DirectSound 声像（-10000..10000，衰减一侧）→ miniaudio balance（-1..1）
 float balance(i32 pan) {
