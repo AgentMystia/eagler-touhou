@@ -14,12 +14,12 @@
 | --- | --- | --- | --- |
 | PLAT-01 | Windows | x64 本地包通过 Flutter 启动服务打开 th08、th09、th10、th11 单人窗口并正常返回。th09、th10mp 已验本机双人开局、发言及异常回房。 | 最新跨网实战和设备音频另验。[窗口验收](library.md#桌面窗口) |
 | PLAT-02 | macOS | 官方 Runner、macOS 12 起的工程配置、联网和用户选取文件读写权限、项目图标。会话使用本应用的系统钥匙串。 | 在 Mac 编译、登录恢复、文件选择、窗口按钮、输入法、签名与公证。 |
-| PLAT-03 | Linux | GTK Runner、WPE WebKit 账号容器与共用桌面启动服务已接线。 | 在 Linux 编译并验证分发依赖、账号、文件选择、实际启动、音频与回房。 |
+| PLAT-03 | Linux | Debian 13 x64 发布版已验证启动、进入账号页、返回大厅和发现 th10-mp 运行库。 | 继续验证登录、文件选择、实际游戏启动、音频与回房，并在实体桌面复测。 |
 | PLAT-04 | iOS | 官方 Runner 与 SceneDelegate、iOS 15 起的工程配置、钥匙串权限和 `touhouonline` 链接、项目图标。 | 在 Mac 编译，iPhone/iPad 的冷启动、返回手势、安全区、旋转、键盘和系统选择器。 |
 | PLAT-05 | Android 与 Chromebook | arm64、x64 五库测试包已验包。Android 11 已验证 th11 导入、进入一面、切后台恢复和退出。 | th11 帧时、最新包回归和 x64 设备待验。Chromebook 的 Linux 容器按 Linux 验收。 |
 | PLAT-06 | 鸿蒙 | 暂缓独立平台接入。 | 需要恢复此平台工作时，先核对 Flutter 发行版和所有原生插件。 |
 
-macOS、Linux 与 iOS 目录来自 Flutter 3.50.1 官方模板，本轮只核对这些平台的工程配置与 Dart 回归。[添加桌面平台](https://docs.flutter.dev/platform-integration/desktop#add-desktop-support-to-an-existing-flutter-app)
+macOS、Linux 与 iOS 目录来自 Flutter 3.50.1 官方模板，初次接入时只核对了工程配置与 Dart 回归。[添加桌面平台](https://docs.flutter.dev/platform-integration/desktop#add-desktop-support-to-an-existing-flutter-app)
 
 [初次平台配置记录](evidence/platform-configuration.json)校验了 Apple 属性文件、三个 iOS 应用签名配置、最低系统版本、地址协议、Linux 桌面入口和 35 个图标条目。其依赖对照反映当时的图标生成器接入；当前版本以 pubspec.lock 为准。这些静态检查不代表系统权限、签名或原生插件已运行通过。
 
@@ -62,6 +62,10 @@ Windows 构建应用内账号网页还需要将 [NuGet CLI](https://learn.micros
 配置时还会用插件选中的 WPE WebKit 开发包编译并链接探测 `webkit_web_view_get_theme_color`。Debian 13 的 WPE WebKit 2.48.3 缺少该接口，此时仅该插件的页面主题色查询返回空值。提供该接口的系统继续读取网页主题色。更换系统库后需要重新运行 CMake 配置。
 
 `flutter_webrtc` 1.6.3 在 Linux 上写入仅供 Windows 读取的宿主 messenger 全局变量。Clang `-Werror` 会将其判为 `unused-but-set-global`。Linux 构建通过 `webrtc_unused_messenger_compat` 对该插件关闭该诊断，Pub 缓存保持原文件。[flutter_webrtc](https://pub.dev/packages/flutter_webrtc)
+
+Flutter 3.50.3 的 Linux x64 发布包位于 `build/linux/x64/release/bundle`。如果旧工程首次配置因插件下载中断，重试前请查看该构建目录的 `CMakeCache.txt`。仅当默认安装目录误留为 `/usr/local` 时，在 `native` 下运行 `cmake -S linux -B build/linux/x64/release -U CMAKE_INSTALL_PREFIX` 再构建。保留显式设置的分发目录。
+
+Debian 13 x64 在普通用户的 D-Bus 会话中使用 GNOME Keyring、Xvfb 和软件 OpenGL 验证了账号登录表单的显示与关闭，保留 WebKit 沙箱。运行库发现通过桌面启动服务读取真实安装包的身份进行验证。未使用真实账号或加入公共房间。
 
 Linux 的 WPE 插件还要求 epoxy、Wayland Server、libsecret、libwpe 与 WPE WebKit 2.0 开发库，后端使用 WPEPlatform 与其 headless 组件，或官方插件支持的 FDO 后端。可先使用以下命令检查已安装库；缺失时按发行版提供的软件包安装。底层 nativeapi 还需要 GTK 3、X11 和 Xi 开发库。具体版本与依赖探测以所锁插件的 CMake 和构建入口为准。[WPE 配置](https://github.com/pichillilorenzo/flutter_inappwebview/blob/master/flutter_inappwebview_linux/WPE_BACKEND.md)
 
