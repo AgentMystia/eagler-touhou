@@ -145,9 +145,11 @@ void AudioDevice::stop_music(){auto& a=*impl;const MixerLock lock(a.stream);if(a
 void AudioDevice::fade_music(i32 frames){auto& a=*impl;const MixerLock lock(a.stream);a.fade=a.fade_total=std::max(0,frames);if(!frames)if(auto* voice=a.current())ma_sound_stop(&voice->sound);}
 void AudioDevice::pause_music(bool value){auto& a=*impl;const MixerLock lock(a.stream);auto* voice=a.current();if(!voice||a.music_paused==value)return;a.music_paused=value;if(value)ma_sound_stop(&voice->sound);else ma_sound_start(&voice->sound);}
 bool AudioDevice::seek_music(double seconds){if(!music_enabled)return true;auto& a=*impl;const MixerLock lock(a.stream);auto* voice=a.current();const auto* track=a.layout.track(u32(a.track));
- if(!track||!std::isfinite(seconds)||seconds<0||seconds>double(UINT64_MAX)/track->rate){error="Invalid music seek";return false;}
+ // UINT64_MAX rounds to 2^64 in double. Check the product before converting it.
+ const double frames=track?seconds*track->rate:-1.;
+ if(!std::isfinite(frames)||frames<0||frames>=0x1p64){error="Invalid music seek";return false;}
  if(!voice)return true;
- u64 frame=u64(seconds*track->rate);if(frame>=track->frames())frame=track->loop_frame()+(frame-track->loop_frame())%(track->frames()-track->loop_frame());return ma_sound_seek_to_pcm_frame(&voice->sound,frame)==MA_SUCCESS;}
+ u64 frame=u64(frames);if(frame>=track->frames())frame=track->loop_frame()+(frame-track->loop_frame())%(track->frames()-track->loop_frame());return ma_sound_seek_to_pcm_frame(&voice->sound,frame)==MA_SUCCESS;}
 bool AudioDevice::current_music(std::string& wave,double& seconds){auto& a=*impl;const MixerLock lock(a.stream);auto* voice=a.current();const auto* track=a.layout.track(u32(a.track));if(!voice||!track){wave.clear();seconds=0;return true;}ma_uint64 cursor=0;if(ma_sound_get_cursor_in_pcm_frames(&voice->sound,&cursor)!=MA_SUCCESS)return false;wave=track->filename;seconds=double(cursor)/track->rate;return true;}
 void AudioDevice::set_volumes(i32 music,i32 sound){
  const MixerLock lock(impl->stream);
