@@ -66,5 +66,12 @@ bool EquivalentFiles(const std::filesystem::path& first, const std::filesystem::
     return x.extended == y.extended && x.value.VolumeSerialNumber == y.value.VolumeSerialNumber &&
         std::memcmp(x.value.FileId.Identifier, y.value.FileId.Identifier, sizeof(x.value.FileId.Identifier)) == 0;
 }
+// Hosts built without exceptions include the same header for the error_code overload.
+bool EquivalentFiles(const std::filesystem::path& first, const std::filesystem::path& second) {
+    std::error_code error;
+    const bool result = EquivalentFiles(first, second, error);
+    if (error) throw std::filesystem::filesystem_error("cannot compare file identity", first, second, error);
+    return result;
+}
 } // namespace eagler::io
 #endif

@@ -31,6 +31,14 @@ int main()
     assert(OutputAliasesInput(directory / "nested" / ".." / input.filename(), {input}));
     const auto hard_link = directory / "hard-link.rpy";
     fs::create_hard_link(input, hard_link);
+    assert(eagler::io::EquivalentFiles(input, hard_link));
+    bool rejected = false;
+    try {
+        eagler::io::EquivalentFiles(output, directory / "missing");
+    } catch (const fs::filesystem_error& failure) {
+        rejected = failure.path1() == output && failure.code();
+    }
+    assert(rejected);
     assert(OutputAliasesInput(hard_link, {input}));
     assert(OutputAliasesInput(input, {{}, hard_link}));
 
