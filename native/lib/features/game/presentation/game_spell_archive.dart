@@ -306,8 +306,12 @@ class _SpellMap extends StatelessWidget {
               midbossWidth -
               progressWidth -
               (split ? 3 : 2) * columnGap;
+          // A normal Japanese label can exceed its nominal width by one
+          // pixel. Only enlarged text should force the wider, scrollable map.
+          final fontSize = letter?.fontSize ?? 11.0;
           final expandedLabels =
-              rowWidth > baseRowWidth || midbossWidth > baseMidbossWidth;
+              MediaQuery.textScalerOf(context).scale(fontSize) > fontSize &&
+              (rowWidth > baseRowWidth || midbossWidth > baseMidbossWidth);
           final tileWidth =
               ((bossWidth - (tilesPerSingleRow - 1) * _TileGroup.gap) /
                       tilesPerSingleRow)
