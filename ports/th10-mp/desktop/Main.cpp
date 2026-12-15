@@ -9,6 +9,7 @@
 #include <nlohmann/json.hpp>
 
 #include "Host.hpp"
+#include "../portable/sdl/Renderer.hpp"
 #include "../web/cpp/platform/Application.hpp"
 #include "../web/cpp/sdl/HostPaths.hpp"
 #if TH10_MP_ROOM_TEST
@@ -126,6 +127,7 @@ struct Sample {
     u32 gameplay_hash=0;
 };
 std::vector<Sample> samples;
+u32 presentationsBeforeFrame=0;
 Application* activeApp=nullptr;
 SDL_Scancode command=SDL_SCANCODE_UNKNOWN;
 bool closing=false,finished=false;
@@ -351,10 +353,16 @@ int run_live(Application* app,Room* room,const eagler::io::NativeRuntime& instal
 #else
         pacer.Wait();
 #endif
+        presentationsBeforeFrame=sdl_stats()->presentations;
         const bool alive=sdl_desktop_frame();
         if(!graphics_ok())return 1;
         if(!alive)break;
         if(closing)break;
+        // A callback waiting for its next tick can skip the swap entirely.
+        // Yield briefly in that case while keeping the network pump responsive.
+        if(sdl_stats()->presentations==presentationsBeforeFrame&&
+           eagler::presentation::SwapPacesFrames(SDL_GL_GetCurrentWindow()))
+            SDL_DelayNS(100000);
         if(room&&!app->room_preview&&!app->state.netplay_runtime.Spectator()&&
            app->state.netplay_runtime.CalibrationStatus()[1]==unsigned(Netplay::AdonisStartup::Stage::Unavailable)+1){
             std::fputs("Network timing measurement could not complete. Return to the lobby and retry.\n",stderr);
@@ -509,10 +517,16 @@ void frame_finished(int result,double milliseconds){
     const bool viewer=runtime.Spectator();
     const auto frame=viewer?playback.Position():runtime.LastSimulatedFrame();
     const bool gameplay=active_gameplay(*activeApp)&&(!viewer||(!playback.Paused()&&!playback.Seeking()));
-    if(!options.timing.empty()){
+    constexpr std::size_t sampleLimit=1000000;
+    if(!options.timing.empty()&&samples.size()<sampleLimit){
         const auto previous=samples.empty()?Netplay::INVALID_FRAME:samples.back().frame;
         const bool advanced=previous!=frame;
-        samples.push_back({activeApp->value.screen,frame,milliseconds,gameplay&&advanced});
+        // Keep simulation advances even when catch-up omits a presentation.
+        // Polling an unchanged frame must not produce an unbounded trace.
+        if(advanced||result||sdl_stats()->presentations!=presentationsBeforeFrame){
+            samples.push_back({activeApp->value.screen,frame,milliseconds,gameplay&&advanced});
+            if(samples.size()==sampleLimit)SDL_Log("Frame recording reached its sample limit");
+        }
         if(frame!=Netplay::INVALID_FRAME&&frame/120!=previous/120&&
            ((viewer&&playback.Initialized())||gameplay))
             std::printf("TH10_ROOM_FRAME %u %u\n",frame,viewer?playback.Edge():runtime.ConfirmedThroughAllRemotes());
