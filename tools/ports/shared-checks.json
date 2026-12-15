@@ -11,7 +11,7 @@
     },
     {
       "id": "immediate-sfx-routing",
-      "excludeGames": ["th01", "th02", "th03", "th04", "thsss"],
+      "excludeGames": ["th01", "th02", "th03", "th04"],
       "level": "source-contract",
       "complete": false,
       "checks": ["AUDIO-07"],

@@ -62,6 +62,33 @@ function stubAudioContext() {
   return nodes;
 }
 
+test("an effect starts while BGM is still decoding", async () => {
+  const nodes = stubAudioContext();
+  const decode = AudioContext.prototype.decodeAudioData;
+  let pending = false;
+  AudioContext.prototype.decodeAudioData = function (bytes) {
+    if (new Uint8Array(bytes)[4] === 1) {
+      pending = true;
+      return new Promise(() => {});
+    }
+    return decode.call(this, bytes);
+  };
+  const ogg = (tag) => Uint8Array.of(0x4f, 0x67, 0x67, 0x53, tag, 2, 3, 4);
+  globalThis.__thsssFiles = new Map([["/BGM/OP.ogg", ogg(1)], ["/Sound/tap.ogg", ogg(2)]]);
+  const audio = createAudio();
+  for (const name of ["./BGM/OP.ogg", "./Sound/tap.ogg"]) {
+    const buffer = audio.prepare(name);
+    const voice = audio.createVoice();
+    audio.submit(voice, buffer, 0, 0, 0, 0, 0);
+    audio.start(voice);
+  }
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.ok(pending);
+  const started = nodes.filter((node) => node.started && !node.stopped);
+  assert.equal(started.length, 1);
+  assert.equal(new Uint8Array(started[0].buffer._bytes)[4], 2);
+});
+
 test("hiding the page pauses BGM and restores the same voice on show", async () => {
   const nodes = stubAudioContext();
   const files = new Map();
