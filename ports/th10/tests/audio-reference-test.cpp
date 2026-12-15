@@ -253,7 +253,10 @@ void exercise_device(Audio& owner,Wave& wave){
 }
 int main(int argc,char** argv){
     arithmetic_mode(Precision::Single,Rounding::NearestEven);
-    assert(SDL_SetHint(SDL_HINT_AUDIO_DRIVER,"dummy"));auto wave=load(argc>1?argv[1]:nullptr);
+    // A headless runner may already export SDL_AUDIO_DRIVER. Always use the test device.
+    const bool configured=SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER,"dummy",SDL_HINT_OVERRIDE);
+    assert(configured);
+    auto wave=load(argc>1?argv[1]:nullptr);
     std::ofstream trace;if(argc>2){trace.open(argv[2],std::ios::binary);assert(trace);trace<<"phase,step,frames,status,play,write,event,refill,pcm_hash\n";}
     {
         Files io;browser::FileSystem files(io);
