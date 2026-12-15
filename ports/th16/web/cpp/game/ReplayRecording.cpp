@@ -2,6 +2,7 @@
 
 #include "GameGlobals.hpp"
 #include "ReplayGlobals.hpp"
+#include "Utf8Path.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -34,15 +35,12 @@ void append_user_block(std::vector<u8>& out, u8 kind, const std::string& text) {
     std::memcpy(out.data() + start + 12, text.data(), text.size());
 }
 
-bool ensure_replay_dir(const char* directory) {
-    char path[512];
-    std::snprintf(path, sizeof(path), "%s/replay", directory);
+void ensure_replay_dir(const std::string& path) {
 #if defined(_WIN32)
-    _mkdir(path);
+    _wmkdir(native_path(path).c_str());
 #else
-    ::mkdir(path, 0755);
+    ::mkdir(path.c_str(), 0755);
 #endif
-    return true;
 }
 
 }  // namespace
@@ -239,13 +237,13 @@ bool ReplayRecording::write_slot(const char* directory, int slot, const char* pl
     }
     std::vector<u8> bytes;
     if (!encode(bytes, player_name, score, slow_rate)) return false;
-    ensure_replay_dir(directory);
-    char path[512];
-    std::snprintf(path, sizeof(path), "%s/replay/th16_%02d.rpy", directory, slot);
-    std::ofstream out(path, std::ios::binary);
+    const std::string folder = std::string(directory) + "/replay";
+    ensure_replay_dir(folder);
+    char name[24];
+    std::snprintf(name, sizeof(name), "/th16_%02d.rpy", slot);
+    std::ofstream out(native_path(folder + name), std::ios::binary);
     if (!out) {
-        std::snprintf(path, sizeof(path), "%s/th16_%02d.rpy", directory, slot);
-        out.open(path, std::ios::binary);
+        out.open(native_path(std::string(directory) + name), std::ios::binary);
     }
     if (!out) {
         error = "open for write failed";

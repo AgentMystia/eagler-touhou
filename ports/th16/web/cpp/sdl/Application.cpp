@@ -3,6 +3,7 @@
 
 #include "../game/ScancodeMap.hpp"
 #include "../game/TitleScene.hpp"
+#include "../game/Utf8Path.hpp"
 #include <eagler/input/BrowserGamepad.hpp>
 
 #include <chrono>
@@ -23,7 +24,7 @@ namespace th16::sdl {
 
 namespace {
 bool read_file(const char* path, std::vector<u8>& out) {
-    FILE* f = std::fopen(path, "rb");
+    FILE* f = open_binary_input(path);
     if (!f) return false;
     std::fseek(f, 0, SEEK_END);
     const long size = std::ftell(f);

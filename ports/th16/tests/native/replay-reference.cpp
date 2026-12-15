@@ -10,9 +10,12 @@
 
 #include "game/Replay.hpp"
 #include "game/ReplayFile.hpp"
+#include "game/ReplayRecording.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
+#include <filesystem>
 
 using namespace th16;
 using namespace th16test;
@@ -114,6 +117,33 @@ void check_playback(Report& report) {
 }
 }
 
+static void check_replay_paths(Report& report) {
+    namespace fs = std::filesystem;
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto dir = fs::temp_directory_path() / fs::u8path(u8"th16-\u5b58\u6863 " + std::to_string(stamp));
+    if (!fs::create_directory(dir)) {
+        report.check(false, "create replay fixture directory");
+        return;
+    }
+    const std::string root = dir.u8string();
+    ReplayRecording recording;
+    recording.stages = synthetic_replay().stages;
+    report.check(recording.write_slot(root.c_str(), 1, "TEST", 42, 0), "save slot in UTF-8 directory");
+    ReplaySummary summary{};
+    report.check(recording.slot_summary(root.c_str(), 1, summary), "read slot in UTF-8 directory");
+    ReplayFile stored;
+    const auto slot = dir / "replay" / "th16_01.rpy";
+    const auto copy = dir / fs::u8path(u8"\u9332\u753b.rpy");
+    report.check(stored.open_file(slot.u8string().c_str()) &&
+                     stored.write_file(copy.u8string().c_str()) &&
+                     stored.open_file(copy.u8string().c_str()) && stored.stages.size() == 3,
+                 "round trip a replay with a UTF-8 file name");
+    fs::remove(copy);
+    fs::remove(slot);
+    fs::remove(slot.parent_path());
+    fs::remove(dir);
+}
+
 int main() {
     Report report;
     Json root;
@@ -159,5 +189,6 @@ int main() {
     ReplayFile roundtrip;
     report.check(decoded.encode(again) && again == encoded, "replay encode is stable after a decode");
     report.check(!roundtrip.open(encoded.data(), u32(encoded.size() / 2)), "truncated replay is rejected");
+    check_replay_paths(report);
     return report.exit("th16-replay");
 }
