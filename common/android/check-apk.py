@@ -24,15 +24,18 @@ def build_id(notes, library):
 def check_linked_symbols(build, libraries, runtimes, readelf):
     """Inspect local definitions stripped from the APK, matching each ELF by build ID."""
     owners = {symbol: [] for symbol in SYMBOLS}
+    # AGP sets one LIBRARY_OUTPUT_DIRECTORY per ABI. Standalone CMake
+    # keeps targets in their respective subdirectories. Never mix layouts.
+    flat = (build / "libSDL3.so").is_file()
     for name, info in libraries.items():
         if not PACKAGED_DEPENDENCY.fullmatch(name) and name not in runtimes:
             continue
         if name == "libc++_shared.so":
             continue
         directory = build
-        if name in runtimes:
+        if not flat and name in runtimes:
             directory /= f"game-{name[3:-3]}"
-        elif name.startswith("libSDL3"):
+        elif not flat and name.startswith("libSDL3"):
             directory /= "sdk/SDL_ttf" if name == "libSDL3_ttf.so" else "sdk/SDL"
         library = directory / name
         output = subprocess.run([readelf, "--notes", "--symbols", "--wide", str(library)],
@@ -162,7 +165,7 @@ def main():
     parser.add_argument("--abi", action="append", required=True, choices=MACHINES)
     parser.add_argument("--runtime", action="append", required=True)
     parser.add_argument("--require-shared-fonts", action="store_true")
-    parser.add_argument("--cmake-build", type=Path, help="Check local symbols from this ABI's unstripped build")
+    parser.add_argument("--cmake-build", type=Path, help="Unstripped CMake tree or Gradle obj/<ABI> directory")
     options = parser.parse_args()
     if options.cmake_build and len(options.abi) != 1:
         parser.error("--cmake-build requires a single ABI")
