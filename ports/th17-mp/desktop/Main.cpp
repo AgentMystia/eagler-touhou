@@ -4,7 +4,6 @@
 #include "../web/cpp/sdl/RuntimePaths.hpp"
 
 #include <SDL3/SDL.h>
-#define SDL_MAIN_HANDLED
 #include <SDL3/SDL_main.h>
 #include <nlohmann/json.hpp>
 #include <algorithm>
@@ -36,10 +35,7 @@ struct Options {
 bool parse(Options& options,int argc,char** argv){
     using namespace sdl;
     if(const char* base=SDL_GetBasePath())paths::assets=std::string(base)+"assets";
-    if(auto* prefix=SDL_GetPrefPath("EaglerTouhou","th17-mp")){
-        paths::saves=prefix;
-        SDL_free(prefix);
-    }
+    bool custom_save_dir=false;
     if(const char* windows=SDL_getenv("SystemRoot"))paths::gothic=std::string(windows)+"/Fonts/msgothic.ttc";
     for(int i=1;i<argc;i++){
         const std::string_view option(argv[i]);
@@ -47,7 +43,10 @@ bool parse(Options& options,int argc,char** argv){
         if(++i==argc)return false;
         const std::string_view value(argv[i]);
         if(option=="--data-dir")paths::assets=value;
-        else if(option=="--save-dir")paths::saves=value;
+        else if(option=="--save-dir"){
+            paths::saves=value;
+            custom_save_dir=true;
+        }
         else if(option=="--font")paths::gothic=value;
         else if(option=="--font-map")paths::mapping=value;
         else if(option=="--unifont")paths::unifont=value;
@@ -61,6 +60,12 @@ bool parse(Options& options,int argc,char** argv){
                                     {std::filesystem::u8path(options.replay), std::filesystem::u8path(options.room)})){
         std::fputs("Frame-time output refers to an input file\n",stderr);
         return false;
+    }
+    if(!custom_save_dir){
+        auto* prefix=SDL_GetPrefPath("EaglerTouhou","th17-mp");
+        if(!prefix)return false;
+        paths::saves=prefix;
+        SDL_free(prefix);
     }
     if(paths::mapping.empty())paths::mapping=paths::asset("fonts/cp932.bin");
     if(paths::unifont.empty())paths::unifont=paths::asset("unifont.otf");
@@ -327,7 +332,7 @@ bool event(const SDL_Event& event){
 }
 }
 
-static int app_main(int argc,char** argv){
+int main(int argc,char** argv){
     std::setvbuf(stdout,nullptr,_IONBF,0);
     Options options;
     if(!parse(options,argc,argv)){
@@ -344,8 +349,4 @@ static int app_main(int argc,char** argv){
         std::fprintf(stderr,"%s\n",error.what());
         return 1;
     }
-}
-
-int main(int argc,char** argv){
-    return SDL_RunApp(argc,argv,app_main,nullptr);
 }
