@@ -3,10 +3,8 @@
 #include <eagler/io/NativeRuntime.hpp>
 #include <eagler/netplay/NativeLobby.hpp>
 #include <eagler/presentation/SdlPresentationPacer.hpp>
-#ifndef __ANDROID__
-#define SDL_MAIN_HANDLED
-#endif
 #include <SDL3/SDL.h>
+// Let SDL read the Windows command line as UTF-8 before parse() uses u8path.
 #include <SDL3/SDL_main.h>
 #include <nlohmann/json.hpp>
 
@@ -541,7 +539,7 @@ std::string sdl_host_path(const char* path){
 }
 }
 
-static int app_main(int argc,char** argv){
+int main(int argc,char** argv){
     using namespace th10::desktop;
     std::setvbuf(stdout,nullptr,_IONBF,0);
 #ifndef __ANDROID__
@@ -620,9 +618,3 @@ static int app_main(int argc,char** argv){
         return 1;
     }
 }
-
-#ifdef __ANDROID__
-int main(int argc,char** argv){return app_main(argc,argv);}
-#else
-int main(int argc,char** argv){return SDL_RunApp(argc,argv,app_main,nullptr);}
-#endif
