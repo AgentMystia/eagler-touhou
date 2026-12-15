@@ -21,12 +21,13 @@
 #include "AudioDevice.hpp"
 #include <cmath>
 #include <algorithm>
+#include <eagler/audio/DirectSoundGain.hpp>
 #include <eagler/audio/WebSfx.hpp>
 #include <eagler/audio/MusicFile.hpp>
 #include <eagler/audio/SdlStreamLock.hpp>
 namespace web_sfx = eagler::audio::web_sfx;
 namespace th15::sdl {
-namespace {using MixerLock=eagler::audio::SdlStreamLock;float amplitude(i32 db){return std::pow(10.f,float(db)/2000.f);}std::string wave_name(const std::string& value){return value.size()>=4&&value.compare(value.size()-4,4,".wav")==0?value:value+".wav";}}
+namespace {using MixerLock=eagler::audio::SdlStreamLock;float amplitude(i32 db){return eagler::audio::DirectSoundGain(db);}std::string wave_name(const std::string& value){return value.size()>=4&&value.compare(value.size()-4,4,".wav")==0?value:value+".wav";}}
 struct AudioDevice::Impl final:MusicCommandOutput {
  AudioDevice& owner;explicit Impl(AudioDevice& o):owner(o),commands(layout,*this){}
  struct Voice {
@@ -153,13 +154,11 @@ void AudioDevice::set_volumes(i32 music,i32 sound){
  music_volume=music;
  if(effects.master_volume!=sound){
   effects.master_volume=sound;
-#ifndef __EMSCRIPTEN__
   // A held shot can outlive the slider drag. Use the same curve as start_voice.
   for(u32 id=0;id<effects.voices.size();++id){
    const auto* definition=effects.voices[id].definition;
    if(definition&&sound_available(id))sound_volume(id,SoundEffects::adjusted_volume(definition->volume,sound));
   }
-#endif
  }
  refresh_volume();
 }
@@ -193,7 +192,7 @@ bool AudioDevice::sound_playing(u32 id){const MixerLock lock(impl->stream);auto*
 void AudioDevice::sound_stop(u32 id){const MixerLock lock(impl->stream);if(auto* voice=impl->voice(id)){web_sfx::stop(&voice->sound);ma_sound_stop(&voice->sound);}}
 void AudioDevice::sound_position(u32 id,u32 frame){const MixerLock lock(impl->stream);if(auto* voice=impl->voice(id)){web_sfx::seek(&voice->sound,frame,44100);ma_sound_seek_to_pcm_frame(&voice->sound,frame);}}
 void AudioDevice::sound_pan(u32 id,i32 value){const MixerLock lock(impl->stream);if(auto* voice=impl->voice(id)){const float pan=value>=0?1.f-std::pow(10.f,-float(value)/2000.f):std::pow(10.f,float(value)/2000.f)-1.f;web_sfx::pan(&voice->sound,pan);ma_sound_set_pan_mode(&voice->sound,ma_pan_mode_balance);ma_sound_set_pan(&voice->sound,pan);}}
-void AudioDevice::sound_volume(u32 id,i32 value){const MixerLock lock(impl->stream);if(auto* voice=impl->voice(id)){web_sfx::volume(&voice->sound,amplitude(value));ma_sound_set_volume(&voice->sound,amplitude(value));}}
+void AudioDevice::sound_volume(u32 id,i32 value){const MixerLock lock(impl->stream);if(auto* voice=impl->voice(id)){const float gain=amplitude(value);web_sfx::volume(&voice->sound,gain);ma_sound_set_volume(&voice->sound,gain);}}
 void AudioDevice::sound_play(u32 id,u32 flags){const MixerLock lock(impl->stream);
 #if TH15_MULTIPLAYER
  if(impl->spectator_silent)return;
