@@ -1492,7 +1492,14 @@ for (const newerStart of [false, true]) test(`actual BrowserLauncher: authentica
   try {
     await React.act(async () => {imported = session.importFile('replay', new NativeFile([new Uint8Array([1])], 'th6_01.rpy'), 'th06').then(() => {outcome = 'success';}, error => {outcome = error;});});
     await until(() => held, 'file preparation paused before native ownership');
-    if (newerStart) {await start({install:false}); await until(() => edge.requests.has('th10') && !session.transfer.getSnapshot().hidden, 'newer acquisition owns transfer');}
+    if (newerStart) {
+      await start({install:false});
+      // Fetch starts before the next animation frame publishes its transfer snapshot.
+      await until(() => {
+        const view = session.transfer.getSnapshot();
+        return edge.requests.has('th10') && view.networkOwned && !view.hidden && view.label.startsWith('th10 ');
+      }, 'newer acquisition owns transfer');
+    }
     assert.equal(playerOpen(), true);
     const transfer = session.transfer.getSnapshot();
     await React.act(async () => {releaseRead();});
