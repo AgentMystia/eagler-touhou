@@ -73,6 +73,16 @@ EAGLER_DESKTOP_GAME_HOME=ASSETS /tmp/packages/th09/bin/th09
 
 使用 `TH09_NATIVE_ROOM_TEST=ON` 构建后，可设 `TH09_NATIVE_HUD_PREVIEW=1` 启用浮层调试。F8 隐藏或恢复调试面板。
 
+### 桌面房间交接测试
+
+用 `TH09_NATIVE_ROOM_TEST=ON` 构建并准备 `th09mp` 运行包，保存 `prepare-native-runtime.mjs package` 的 JSON 输出。安装本地 Relay 的依赖后，从仓库根目录运行下列命令。传入含 `th09.dat` 的目录和一个尚未创建的输出目录。字体表随安装包提供，与桌面启动器一样从程序所在目录加载。
+
+```sh
+node ports/th09/desktop/tests/launcher-room.mjs PACKAGE.json GAME_DATA OUTPUT
+```
+
+Windows 使用窗口消息。Linux 使用带窗口管理器的独立 Xvfb 会话和 `xdotool`，关闭窗口会切换焦点。脚本启动本地 Relay、两名玩家和一名观战者，检查席位交接、快捷发言、玩家帧摘要和回房。换一个输出目录并追加 `--host-leaves-first` 可测房主先退出。脚本模拟启动器管道，未覆盖真实账号登录与 Flutter 界面。
+
 F2 打开房间面板，可在游戏内发起对局，也可开放 UDP 端口或输入对方地址直连，默认端口为 10800。联机包按产品 th09mp 使用[共用准备工具](../../../docs/adaptation/build.md#原生运行包准备)。大厅、观战与 UDP 直连从本机校验后的运行包取得版本，沿用 96 位游戏构建号。
 
 启用原生房间的构建支持 `th09 --runtime-info`，在读取游戏资源与初始化 SDL 前校验安装文件，输出 JSON 格式的游戏构建号 `build`、原生制品集合 `generation` 及房间程序代号 `runtimeGeneration`。配方可选择已验证原生包或冻结网页程序作为[兼容参照](../../../docs/adaptation/build.md#原生运行包准备)。外部 `EAGLER_DESKTOP_ROOM` 配置须提供匹配的 `build` 和完整 `runtimeGeneration`，游戏内 Start 同样要求房间显式提供程序代号。离线游戏和原版录像沿用原入口，包校验失败会在大厅提示更新运行包。版本及跨平台范围见[架构记录](../../../docs/architecture/native-platforms.md#运行包身份与兼容版本)。
