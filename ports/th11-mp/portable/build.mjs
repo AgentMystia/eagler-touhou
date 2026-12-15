@@ -92,7 +92,7 @@ const linkFlags = multiplayer ? ['-lwebsocket'] : [];
 if(lto)linkFlags.push('-lexports.js');
 // Fixture links reuse the production touch parser and its exception support.
 linkFlags.push(...touch.link);
-const sharedHeaders=['audio/WebSfx.hpp','audio/SdlStreamLock.hpp','audio/DirectSoundGain.hpp','audio/LauncherVolume.hpp','compiler/Intrinsics.hpp','io/SdlReadFile.hpp','input/BrowserGamepad.hpp','input/LauncherGamepad.hpp','input/LauncherKeyboard.hpp','input/SdlWindowInput.hpp','input/TouchController.hpp','text/Cp932Table.hpp']
+const sharedHeaders=['audio/WebSfx.hpp','audio/SdlStreamLock.hpp','audio/DirectSoundGain.hpp','audio/LauncherVolume.hpp','compiler/Intrinsics.hpp','io/SdlReadFile.hpp','io/SdlWriteFile.hpp','input/BrowserGamepad.hpp','input/LauncherGamepad.hpp','input/LauncherKeyboard.hpp','input/SdlWindowInput.hpp','input/TouchController.hpp','text/Cp932Table.hpp']
   .map(name=>resolve(netplayRoot,'include/eagler',name));
 sharedHeaders.push(...touch.inputs);
 const printedHeaders=[...hudInputs,...sharedHeaders,...headerInputs(imgui,resolve(root,'cpp'),resolve(workspace,'portable/sdl'),resolve(workspace,'portable/input'))];
