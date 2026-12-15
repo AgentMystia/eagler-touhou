@@ -34,8 +34,8 @@ export function roomHandoffSocket(initial: RoomSocket, address: string, openLobb
     }
   }
   function listen(socket: RoomSocket) {
-    socket.addEventListener('open', () => {if (socket === active) emit('open');});
-    socket.addEventListener('error', () => {if (socket === active) emit('error');});
+    socket.addEventListener('open', () => {if (!released && socket === active) emit('open');});
+    socket.addEventListener('error', () => {if (!released && socket === active) emit('error');});
     socket.addEventListener('close', row => {
       if (released) return;
       if (socket === transfer?.candidate) {finish(transfer, false); return;}
@@ -95,8 +95,9 @@ export function roomHandoffSocket(initial: RoomSocket, address: string, openLobb
   }
   listen(initial);
   function move(target: Owner, serial: number, open: OpenSocket): Promise<boolean> {
+    if (released) return Promise.resolve(false);
     if (target === owner) return Promise.resolve(true);
-    if (released || !supported || transfer || active.readyState !== 1 || !Number.isSafeInteger(serial) || serial < 1)
+    if (!supported || transfer || active.readyState !== 1 || !Number.isSafeInteger(serial) || serial < 1)
       return Promise.resolve(false);
     return new Promise(resolve => {
       const next: Transfer = {

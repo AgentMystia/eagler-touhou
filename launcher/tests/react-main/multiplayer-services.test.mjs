@@ -2385,3 +2385,30 @@ test('roomHandoffSocket ignores invalid or stale frames, rejects duplicate trans
   assert.equal(await back, true);
   handoff.socket.close(1000, 'done');
 });
+
+test('roomHandoffSocket rejects a released game owner and ignores late socket events', async () => {
+  const initial = new Socket('wss://relay.invalid/socket?room=1234&lobby=1&member=m1');
+  const game = new Socket(initial.url);
+  const handoff = owner.roomHandoffSocket(initial, initial.url, () => assert.fail('unexpected lobby transfer'));
+  initial.open();
+  initial.message({ type: 'state', roomHandoff: 1 });
+  const pending = handoff.toGame(7, () => game);
+  initial.message({ type: 'room-handoff-ready', owner: 'game', serial: 7, ticket: 'a'.repeat(43), expiresAt: Date.now() + 5000 });
+  game.open();
+  game.message({ type: 'room-handoff-result', ok: true, owner: 'game', serial: 7 });
+  assert.equal(await pending, true);
+
+  const events = [];
+  for (const type of ['open', 'error', 'message', 'close'])
+    handoff.socket.addEventListener(type, () => events.push(type));
+  handoff.releaseGame();
+  handoff.releaseGame();
+  game.emit('open');
+  game.emit('error');
+  game.message({ type: 'state', roomHandoff: 1 });
+  game.emit('close', { code: 1006 });
+  assert.equal(handoff.socket.readyState, 3);
+  assert.equal(await handoff.toGame(7, () => assert.fail('released socket reopened')), false);
+  assert.equal(await handoff.toLobby(7), false);
+  assert.deepEqual(events, ['close']);
+});
