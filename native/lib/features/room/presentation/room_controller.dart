@@ -488,7 +488,10 @@ class RoomController extends ChangeNotifier {
       return true;
     }
     if (!connected || channel == null || !channel.isOpen) return false;
-    _phase = _phase.withNotice(null);
+    // Sending chat doesn't change the transport required by the current seats.
+    _phase = _phase.withNotice(
+      _unsupportedTransport ? RoomProblem.webRtcRequired : null,
+    );
     try {
       channel.send(value);
       return true;

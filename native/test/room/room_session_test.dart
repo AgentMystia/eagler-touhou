@@ -126,6 +126,7 @@ void main() {
 
   test('UDP-only preparation follows seats, cancels stale readiness and keeps spectators', () async {
     final connection = _RoomConnection();
+    Completer<void>? input;
     final room = RoomController(
       relay: (
         endpoint: Uri.parse('wss://relay.example/room'),
@@ -136,8 +137,10 @@ void main() {
       request: const RoomRequest(game: _game, code: '0104'),
       repository: connection,
       clientId: 'client-test',
-      readInput: (_, {required restrictMovement}) async =>
-          (movementMode: 'joystick', touchEnabled: false),
+      readInput: (_, {required restrictMovement}) async {
+        await input?.future;
+        return (movementMode: 'joystick', touchEnabled: false);
+      },
     );
     addTearDown(() async {
       room.dispose();
@@ -185,6 +188,23 @@ void main() {
     expect(connection.sent, isEmpty);
     update(peerNative: true);
     expect(room.notice, isNull);
+    input = Completer<void>();
+    final preparing = room.prepareNativeGame(build);
+    update();
+    input.complete();
+    await preparing;
+    expect(connection.sent, isEmpty);
+    expect(room.notice, RoomProblem.webRtcRequired);
+    expect(room.chat.phrase('wait', 5), isTrue);
+    expect(connection.sent.single, {
+      'type': 'quick-chat',
+      'phrase': 'wait',
+      'serial': 5,
+    });
+    expect(room.localSeat, 0);
+    expect(room.notice, RoomProblem.webRtcRequired);
+    update(peerNative: true);
+    expect(room.notice, isNull);
     await room.prepareNativeGame(build);
     expect(connection.sent.last['ready'], isTrue);
     update(peerNative: true, ready: true);
@@ -205,6 +225,11 @@ void main() {
     update(watch: true, start: true);
     expect(room.nativeGameStart(generation)?['spectator'], true);
     update();
+    connection.sent.clear();
+    await room.prepareNativeGame((generation: generation, webRtc: null));
+    expect(connection.sent.last['ready'], true);
+    expect(room.notice, isNull);
+    connection.sent.clear();
     await room.prepareNativeGame((generation: generation, webRtc: true));
     expect(connection.sent.last['ready'], true);
     expect(room.notice, isNull);

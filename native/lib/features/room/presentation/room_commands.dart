@@ -50,7 +50,6 @@ extension RoomCommands on RoomController {
       _gameStart = null;
       gameReturned(state.serial);
     }
-    // A successful send clears old notices, including when we cancel readiness.
     if (connected) _setNotice(RoomProblem.webRtcRequired);
   }
 
