@@ -29,7 +29,8 @@ if (Test-Path -LiteralPath $Destination) {
     Remove-Item -LiteralPath $Destination -Recurse -Force
 }
 
-git clone --no-checkout $url $Destination
+# Keep the dependency's patch context identical on Windows and Linux.
+git clone --config core.autocrlf=false --no-checkout $url $Destination
 if ($LASTEXITCODE -ne 0) { throw "git clone failed" }
 git -C $Destination checkout --detach $commit
 if ($LASTEXITCODE -ne 0) { throw "git checkout $commit failed" }
