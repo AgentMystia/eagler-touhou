@@ -417,8 +417,8 @@
 | 公共库 | [common/contracts/README.md](../common/contracts/README.md) | 客户端与服务端契约 |
 | 公共库 | [common/docs/input-replay.md](../common/docs/input-replay.md) | 多人输入 Replay |
 | 公共库 | [common/docs/thprac.md](../common/docs/thprac.md) | 共用 thprac 工具 |
-| 公共库 | [common/fonts/README.md](../common/fonts/README.md) | 共享字体与字形 |
 | 公共库 | [common/families/pc98/pmd-player/pmd-core/README.md](../common/families/pc98/pmd-player/pmd-core/README.md) | pmd-core |
+| 公共库 | [common/fonts/README.md](../common/fonts/README.md) | 共享字体与字形 |
 | 公共库 | [common/testkit/presentation-lab/CONTRACT.md](../common/testkit/presentation-lab/CONTRACT.md) | Presentation Lab 接入契约 |
 | 公共库 | [common/testkit/presentation-lab/README.md](../common/testkit/presentation-lab/README.md) | Presentation Lab |
 | 公共库 | [common/testkit/replay-verifier/README.md](../common/testkit/replay-verifier/README.md) | Replay Verifier |
@@ -750,10 +750,10 @@
 | 许可证与声明 | [common/LICENSE](../common/LICENSE) | LICENSE |
 | 许可证与声明 | [common/android/sdl3/LICENSE.txt](../common/android/sdl3/LICENSE.txt) | LICENSE |
 | 许可证与声明 | [common/contracts/LICENSE](../common/contracts/LICENSE) | LICENSE |
-| 许可证与声明 | [common/fonts/OFL-Unifont.txt](../common/fonts/OFL-Unifont.txt) | OFL Unifont |
-| 许可证与声明 | [common/include/eagler/thprac/THPRAC-LICENSE.txt](../common/include/eagler/thprac/THPRAC-LICENSE.txt) | MIT License |
 | 许可证与声明 | [common/families/pc98/pmd-player/LICENSE](../common/families/pc98/pmd-player/LICENSE) | LICENSE |
 | 许可证与声明 | [common/families/pc98/pmd-player/NOTICE](../common/families/pc98/pmd-player/NOTICE) | NOTICE |
+| 许可证与声明 | [common/fonts/OFL-Unifont.txt](../common/fonts/OFL-Unifont.txt) | OFL Unifont |
+| 许可证与声明 | [common/include/eagler/thprac/THPRAC-LICENSE.txt](../common/include/eagler/thprac/THPRAC-LICENSE.txt) | MIT License |
 | 许可证与声明 | [common/third_party/curl/COPYING](../common/third_party/curl/COPYING) | COPYING |
 | 许可证与声明 | [common/third_party/imgui/LICENSE.txt](../common/third_party/imgui/LICENSE.txt) | The MIT License (MIT) |
 | 许可证与声明 | [common/third_party/lucide/LICENSE](../common/third_party/lucide/LICENSE) | LICENSE |
