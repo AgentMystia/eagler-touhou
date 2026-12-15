@@ -36,7 +36,7 @@ if(EAGLER_BUILD_SDL_HOST)
     th17_add_audio_device_test(th17)
     if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
         add_test(NAME th17-desktop-paths COMMAND "${CMAKE_COMMAND}" "-DGAME=$<TARGET_FILE:th17>"
-            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/native/DesktopPaths.cmake")
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/../../common/tests/DesktopPaths.cmake")
     endif()
 endif()
 

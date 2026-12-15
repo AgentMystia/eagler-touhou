@@ -1,6 +1,6 @@
 // th16 原生入口：命令行 → Application（60 Hz 软件节拍，或不限帧的回放验收）。
 //
-// 职责与生命周期：SDL_RunApp 起一个进程级 Application；事件泵、节拍、帧时 CSV 与退出码都在这里，
+// 职责与生命周期：SDL 入口传入 UTF-8 参数并启动 Application；事件泵、节拍、帧时 CSV 与退出码都在这里，
 // Application 在 SDL_Quit 之前销毁（音频设备线程先于 SDL 关停）。
 //   th16 [--data-dir DIR] [--save-dir DIR] [--font TTC] [--font-map FILE] [--music-dir DIR] [--render-scale 1|2]
 //        [--replay FILE [--uncapped] [--frame-times CSV]]
@@ -12,7 +12,6 @@
 #include "sdl/RuntimePaths.hpp"
 
 #include <SDL3/SDL.h>
-#define SDL_MAIN_HANDLED
 #include <SDL3/SDL_main.h>
 #include <GLES3/gl3.h>
 
@@ -45,10 +44,7 @@ bool argument_number(std::string_view text, unsigned& result, unsigned limit) {
 
 bool parse(Options& result, int argc, char** argv) {
     if (const char* base = SDL_GetBasePath()) paths::assets = std::string(base) + "assets";
-    if (auto* prefix = SDL_GetPrefPath("EaglerTouhou", "th16")) {
-        paths::saves = prefix;
-        SDL_free(prefix);
-    }
+    bool custom_save_dir = false;
     for (int i = 1; i < argc; ++i) {
         const std::string_view option(argv[i]);
         if (option == "--uncapped") {
@@ -58,8 +54,10 @@ bool parse(Options& result, int argc, char** argv) {
         if (++i == argc) return false;
         const std::string_view value(argv[i]);
         if (option == "--data-dir") paths::assets = value;
-        else if (option == "--save-dir") paths::saves = value;
-        else if (option == "--font") paths::gothic = value;
+        else if (option == "--save-dir") {
+            paths::saves = value;
+            custom_save_dir = true;
+        } else if (option == "--font") paths::gothic = value;
         else if (option == "--font-map") paths::mapping = value;
         else if (option == "--music-dir") paths::music = value;
         else if (option == "--replay") result.replay = value;
@@ -72,6 +70,12 @@ bool parse(Options& result, int argc, char** argv) {
                                        {std::filesystem::u8path(result.replay)})) {
         std::fputs("Frame-time output refers to an input file\n", stderr);
         return false;
+    }
+    if (!custom_save_dir) {
+        auto* prefix = SDL_GetPrefPath("EaglerTouhou", "th16");
+        if (!prefix) return false;
+        paths::saves = prefix;
+        SDL_free(prefix);
     }
     // 数据目录与 --font 都没有 ＭＳ ゴシック时回落到 Windows 自带字体
     if (paths::gothic.empty() && paths::font_path("msgothic.ttc").empty()) {
@@ -216,14 +220,12 @@ int run(const Options& options) {
 }
 
 int main(int argc, char** argv) {
-    return SDL_RunApp(argc, argv, [](int count, char** args) -> int {
-        Options options;
-        if (!parse(options, count, args)) {
-            std::fputs("th16 [--data-dir DIR] [--save-dir DIR] [--font TTC] [--font-map FILE] [--music-dir DIR] "
-                       "[--render-scale 1|2] [--replay FILE [--uncapped] [--frame-times CSV]]\n",
-                       stderr);
-            return 2;
-        }
-        return run(options);
-    }, nullptr);
+    Options options;
+    if (!parse(options, argc, argv)) {
+        std::fputs("th16 [--data-dir DIR] [--save-dir DIR] [--font TTC] [--font-map FILE] [--music-dir DIR] "
+                   "[--render-scale 1|2] [--replay FILE [--uncapped] [--frame-times CSV]]\n",
+                   stderr);
+        return 2;
+    }
+    return run(options);
 }
