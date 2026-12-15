@@ -127,7 +127,9 @@ private:
         return mixed % IndexCapacity;
     }
 
-    std::array<Entry, Capacity> entries_{};
+    // Entry initializes both fields. Expanding 4096 aggregate initializers
+    // here crashes MinGW GCC 13 while compiling World.cpp.
+    std::array<Entry, Capacity> entries_;
     std::array<IndexEntry, IndexCapacity> index_{};
     std::uint32_t generation_ = 1;
     std::size_t size_ = 0;
