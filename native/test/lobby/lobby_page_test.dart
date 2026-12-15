@@ -5,6 +5,7 @@ import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:material_ui/material_ui.dart';
 import 'package:touhouonline/shared/ui/launcher_pressable.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -883,6 +884,62 @@ void main() {
     await _tap(tester, picked);
     expect(find.text('4 个房间'), findsOneWidget);
     expect(find.byType(BookSidebar), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  }, variant: visualPlatform);
+
+  testWidgets('narrow desktop at double text keeps actions and count on one line', (
+    tester,
+  ) async {
+    _viewport(tester, const Size(781, 640));
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final directory = _LobbyFixture(games, rooms);
+    await tester.pumpWidget(
+      launcher.fixture(
+        accountApi: launcher.FixtureAccountApi(),
+        lobbyDirectory: directory,
+        games: games,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final tab = find.text('联机');
+    await _tap(
+      tester,
+      tab.evaluate().isEmpty
+          ? find
+                .descendant(
+                  of: find.byKey(const ValueKey('masthead navigation')),
+                  matching: find.byType(LauncherPressable),
+                )
+                .at(1)
+          : tab,
+    );
+    // The platform font determines whether the full labels fit. Measure the
+    // actual buttons in either mode, including their padding.
+    Finder action(String label) => find.ancestor(
+      of: find.text(label),
+      matching: find.bySubtype<ButtonStyleButton>(),
+    );
+    final create = find.byTooltip('创建房间');
+    final code = find.byTooltip('输入房间号');
+    final count = find.textContaining('个房间');
+    expect(count, findsOneWidget);
+    final buttons = create.evaluate().isEmpty
+        ? [action('创建房间'), action('输入房间号')]
+        : [create, code];
+    final actions = buttons.map(tester.getRect).toList();
+    final total = tester.getRect(count);
+    for (final rect in [...actions, total]) {
+      expect(rect.right, lessThanOrEqualTo(781));
+      expect(rect.width, greaterThan(0));
+    }
+    expect(actions[1].left, greaterThanOrEqualTo(actions[0].right));
+    expect(total.left, greaterThanOrEqualTo(actions[1].right));
+    expect(total.bottom, closeTo(actions[0].bottom, 1));
+    expect(
+      tester.renderObject<RenderParagraph>(count).didExceedMaxLines,
+      isFalse,
+    );
     expect(tester.takeException(), isNull);
   }, variant: visualPlatform);
 
