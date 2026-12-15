@@ -177,6 +177,45 @@ test('frozen Web agreement survives native dependency updates and added targets'
   await assert.rejects(packageNativeRuntimes(recipe,output), /file mismatch/);
 });
 
+for (const game of ['th10', 'th11', 'th12']) test(`${game} binds the published SDL execution identity`, async t => {
+  const {writeRuntimeGeneration} = await import('./runtime-generations.mjs');
+  const root = await mkdtemp(join(tmpdir(), 'eagler-native-sdl-'));
+  t.after(() => rm(root, {recursive:true, force:true}));
+  const {packages, receipt} = await installedFixtures(root, ['windows-x64']);
+  const product = game + 'mp', web = join(root, 'web'), site = join(root, 'site');
+  await receipt(packages[0], product);
+  await mkdir(web);
+  const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+  const wasm = Buffer.from([0,97,115,109,1,0,0,0]);
+  const entry = game + '.html', stem = game === 'th12' ? 'core' : game + '-sdl';
+  const code = { [stem + '.mjs']:`fetch("./${stem}.wasm")`, [stem + '.wasm']:wasm };
+  if (game === 'th12') Object.assign(code, {'game.mjs':'import "./core.mjs"', 'native-tables.bin':'data'});
+  const execution = game === 'th12'
+    ? digest(JSON.stringify(Object.fromEntries(Object.entries(code).map(([name, bytes]) => [name, digest(bytes)]))))
+    : digest(wasm);
+  const files = {
+    [entry]:`<script type="module" src="./${game === 'th12' ? 'game' : stem}.mjs"></script>`,
+    ...code,
+    'manifest.json':JSON.stringify({game, protocol:'eagler-touhou/1', product, variant:'multiplayer',
+      profile:'multiplayer', features:{multiplayer:true}, execution:{sha256:execution}}),
+    ...(game === 'th12' ? {'crash-code-identities.json':'{}'} : {}),
+  };
+  async function prepare() {
+    for (const [name, bytes] of Object.entries(files)) await writeFile(join(web, name), bytes);
+    const program = await writeRuntimeGeneration({site, root:`runtime/${game}/multiplayer/`, entry, source:web,
+      names:Object.keys(files)});
+    return packageNativeRuntimes({product, sources:{fixture:{revision:'contract-only'}}, packages,
+      compatibility:{kind:'web', site, generation:program.generation}}, join(root, 'out'));
+  }
+  const [result] = await prepare();
+  assert.deepEqual(result.buildWords, Array.from({length:4}, (_, i) => parseInt(execution.slice(i*8,i*8+8),16)));
+  if (game === 'th12') files['native-tables.bin'] = 'edit';
+  else files[stem + '.wasm'] = Buffer.from([0,97,115,109,1,0,0,1]);
+  await assert.rejects(prepare(), /game build does not match/);
+  files[game + '.wasm'] = wasm;
+  await assert.rejects(prepare(), /ambiguous/);
+});
+
 test('native compatibility reference needs no Web runtime and binds its verified payload', async t => {
   const root = await mkdtemp(join(tmpdir(), 'eagler-native-reference-'));
   t.after(() => rm(root, {recursive:true, force:true}));

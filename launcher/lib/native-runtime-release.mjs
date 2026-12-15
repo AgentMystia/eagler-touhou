@@ -56,6 +56,24 @@ function webRoot(product) {
   return {game, root:entry.replace(/^\.\//, '').slice(0, entry.replace(/^\.\//, '').lastIndexOf('/') + 1)};
 }
 
+// Reproduce the browser packager's handshake from the frozen inventory.
+// The manifest's claim is checked separately when reading the Web package.
+function webExecutionHash(game, files) {
+  const modules = files.filter(file => file.path.endsWith('.wasm'));
+  if (modules.length > 1) throw new Error('Native Runtime Web execution is ambiguous');
+  const [wasm] = modules;
+  if (wasm?.path === game + '.wasm' ||
+      (game === 'th10' || game === 'th11') && wasm?.path === game + '-sdl.wasm') return wasm.sha256;
+  if (game === 'th12' && wasm?.path === 'core.wasm') {
+    // ports/th12-mp/scripts/package-sdl.mjs hashes the sorted module and
+    // resource map before adding the HTML wrapper and the two sidecars.
+    const wrappers = new Set(['th12.html', 'manifest.json', 'crash-code-identities.json']);
+    const code = files.filter(file => !wrappers.has(file.path)).sort((a, b) => order(a.path, b.path));
+    return sha(JSON.stringify(Object.fromEntries(code.map(file => [file.path, file.sha256]))));
+  }
+  throw new Error('Native Runtime Web execution is missing');
+}
+
 async function compatibilityFromReference(reference, product) {
   if (reference?.kind === 'native') {
     const metadata = reference.runtime;
@@ -72,11 +90,10 @@ async function compatibilityFromReference(reference, product) {
   const program = validateRuntimeGeneration(reference);
   if (reference.root !== root || sha(canonicalRuntimePayload(program.entry, program.files)) !== program.generation)
     throw new Error('Native Runtime Web reference mismatch');
-  const execution = program.files.find(file => file.path === game + '.wasm');
-  if (!execution) throw new Error('Native Runtime Web execution is missing');
+  const execution = webExecutionHash(game, program.files);
   // These are the existing game handshakes: th09 uses 96 bits, the stage games 128.
   const buildWords = Array.from({length:game === 'th09' ? 3 : 4}, (_, i) =>
-    Number.parseInt(execution.sha256.slice(i * 8, i * 8 + 8), 16) >>> 0);
+    Number.parseInt(execution.slice(i * 8, i * 8 + 8), 16) >>> 0);
   return {generation:program.generation, buildWords};
 }
 
@@ -94,16 +111,16 @@ async function readWebCompatibility(input, product, output, identify, observed) 
   const program = await verifyRuntimeGenerationDirectory(site, root, raw);
   if (program.generation !== input.generation) throw new Error('Frozen Web Runtime generation mismatch');
   const reference = {kind:'web', root, ...program}, compatibility = await compatibilityFromReference(reference, product);
-  const execution = program.files.find(file => file.path === game + '.wasm');
+  const execution = webExecutionHash(game, program.files);
   const manifest = JSON.parse(await readFile(resolve(directory, 'manifest.json'), 'utf8'));
   if (manifest.game !== game || manifest.protocol !== HOST_PROTOCOL) throw new Error('Web Runtime product or protocol mismatch');
   if (game === 'th09') {
     const version = JSON.parse(await readFile(resolve(directory, 'version.json'), 'utf8'));
-    if (version.game !== game || version.build !== execution.sha256.slice(0, 24))
+    if (version.game !== game || version.build !== execution.slice(0, 24))
       throw new Error('Web Runtime game build does not match its execution');
   } else {
     if (manifest.game !== game || manifest.product !== product || manifest.variant !== 'multiplayer' ||
-        manifest.profile !== 'multiplayer' || manifest.features?.multiplayer !== true || manifest.execution?.sha256 !== execution.sha256)
+        manifest.profile !== 'multiplayer' || manifest.features?.multiplayer !== true || manifest.execution?.sha256 !== execution)
       throw new Error('Web Runtime game build does not match its execution');
   }
   observed.push({path:descriptor, identity:descriptorIdentity});
