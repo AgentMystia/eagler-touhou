@@ -3806,7 +3806,8 @@ test(`room Leave retires the ${mobileDevice?'mobile':'desktop'} ${game} ${specta
  const product=game+'mp',host=developmentAcquisitionHost([game]);host.shared.netplayRelay='wss://relay.invalid/socket';host.shared.testBuild=true;
  const invite=api.encodeRoomInvite({g:product,r:'1234',f:true,a:'join',s:spectator});
  const challenge = mobileDevice && !spectator && (game === 'th06' || game === 'th07');
- const f=await mountBrowser({initial:'/?j='+invite,host,socketBoundary:true,actualHistory:true,seedPackages:[game],seedStorage(storage){
+ // assertLobbyAddress expects English even when this test runs in isolation.
+ const f=await mountBrowser({initial:'/?j='+invite+'&lang=en',host,socketBoundary:true,actualHistory:true,seedPackages:[game],seedStorage(storage){
   storage.values.set(api.gamePreferenceStorageKey(game),JSON.stringify({music:'none',options:{thpracEnabled:false}}));
  }}),session=api.getTestSession();
  await until(()=>session.room.service.getSnapshot().preparation?.status==='ready','room native menu loaded',15_000);
@@ -3840,6 +3841,9 @@ test(`room Leave retires the ${mobileDevice?'mobile':'desktop'} ${game} ${specta
  else if(session.getSnapshot().roomPlayerExpanded)await React.act(async()=>session.togglePlayerFullscreen());
  assert.equal(node('#player').classList.contains('room-workspace'),true);
  const entered=f.order.filter(value=>value==='fullscreen-enter').length,visibleWithoutRoom=[];
+ const leaveErrors=[],onError=event=>leaveErrors.push(event.message);
+ env.window.addEventListener('error',onError);
+ t.onTestFinished(()=>env.window.removeEventListener('error',onError));
  const stop=session.room.service.subscribe(()=>{if(!session.room.service.getSnapshot().room&&session.getSnapshot().playerOpen)visibleWithoutRoom.push(true);});t.onTestFinished(stop);
  const held=spectator&&!mobileDevice&&game==='th06';
  if(held){
@@ -3865,6 +3869,7 @@ test(`room Leave retires the ${mobileDevice?'mobile':'desktop'} ${game} ${specta
  assert.equal(session.getRuntime().getSnapshot().launched,false);assert.deepEqual(visibleWithoutRoom,[]);
  assert.equal(node('#player').getAttribute('aria-hidden'),'true');assert.equal(f.fullscreen,null);
  assert.equal(f.order.filter(value=>value==='fullscreen-enter').length,entered);
+ assert.deepEqual(leaveErrors,[],'unmounting the touch HUD during fullscreen exit must not throw');
  assertLobbyAddress(product);assert.deepEqual(socket.closes,[{code:1000,reason:'leave room'}]);
 });
 }
