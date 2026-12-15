@@ -7,6 +7,21 @@ else()
     add_compile_options(-UNDEBUG)
 endif()
 
+# A static archive can look portable even when its consumers inherit the
+# host SDK. Check both direct and transitive links at configuration time.
+foreach(component IN ITEMS netplay_core rollback netplay_headers)
+    foreach(property IN ITEMS LINK_LIBRARIES INTERFACE_LINK_LIBRARIES)
+        get_target_property(links eagler_common_${component} ${property})
+        if(links)
+            foreach(link IN LISTS links)
+                if(NOT link MATCHES "^eagler(::|_common_)(rollback|netplay_headers)$")
+                    message(FATAL_ERROR "${component} has non-core ${property} dependency: ${link}")
+                endif()
+            endforeach()
+        endif()
+    endforeach()
+endforeach()
+
 if(TARGET SDL3::SDL3 AND NOT EMSCRIPTEN)
     add_executable(eagler_common_launcher_keyboard_test launcher-keyboard-test.cpp)
     target_compile_features(eagler_common_launcher_keyboard_test PRIVATE cxx_std_17)

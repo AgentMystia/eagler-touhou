@@ -94,7 +94,12 @@ function checkPortableIncludes(sources, load) {
       assert.doesNotMatch(name, /^(?:emscripten|SDL3|rtc|enet|windows\.h|android|jni\.h)/i, path);
       const header = name.startsWith('eagler/') ? posix.join('include', name)
         : opener === '"' ? posix.join(posix.dirname(path), name) : '';
-      if (!header.startsWith('include/eagler/')) continue;
+      if (!header) continue;
+      // Only RollbackJournal owns the private copy accelerator. Other
+      // relative imports must stay in the portable source or public headers.
+      if (path === 'core/netplay/RollbackJournal.cpp' && header === 'platform/JournalMemory.hpp') continue;
+      assert.match(header, /^(?:core\/netplay|include\/eagler)\//, path);
+      if (path.startsWith('include/')) assert.ok(header.startsWith('include/'), path);
       assert.doesNotMatch(header, /^include\/eagler\/netplay\/(?:Browser|Native|WebSocket)/i, path);
       pending.add(header);
     }
@@ -109,6 +114,14 @@ test('the portable core rejects direct and transitive host dependencies', () => 
       'include/eagler/netplay/Types.hpp': dependency,
     };
     assert.throws(() => checkPortableIncludes(['core.cpp'], path => files[path]), {code:'ERR_ASSERTION'});
+  }
+  for (const dependency of ['../../platform/JournalMemory.hpp', '../../transport/websocket/WebSocketTransport.cpp',
+    '../../include/eagler/netplay/NativeLobby.hpp', '../../../ports/game/Host.hpp']) {
+    const files = {
+      'core/netplay/Core.cpp': '#include "Private.hpp"',
+      'core/netplay/Private.hpp': '#include "' + dependency + '"',
+    };
+    assert.throws(() => checkPortableIncludes(['core/netplay/Core.cpp'], path => files[path]), {code:'ERR_ASSERTION'});
   }
 });
 
