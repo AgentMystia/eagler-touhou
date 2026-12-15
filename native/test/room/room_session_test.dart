@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:touhouonline/core/platform/native_room_port.dart';
 import 'package:touhouonline/core/storage/key_value_store.dart';
 import 'package:touhouonline/features/lobby/domain/lobby_models.dart';
 import 'package:touhouonline/features/lobby/presentation/lobby_directory.dart';
@@ -422,6 +423,101 @@ void main() {
     expect(recovered.sent.where((row) => row['type'] == 'run-returned'), [
       {'type': 'run-returned', 'serial': 5},
     ]);
+  });
+
+  Future<void> consecutiveHandoffs({required bool lateClose}) async {
+    final first = _RoomConnection();
+    final returned = _RoomConnection();
+    final room = RoomController(
+      relay: (
+        endpoint: Uri.parse('wss://relay.example/room'),
+        origin: Uri.https('example.com'),
+        member: 'member-test',
+        products: {_game.multiplayerProduct: _game},
+      ),
+      request: const RoomRequest(game: _game, code: '0104'),
+      repository: first,
+      clientId: 'client-test',
+      identityTicket: (_) async => null,
+      readInput: (_, {required restrictMovement}) async =>
+          (movementMode: 'joystick', touchEnabled: false),
+    );
+    addTearDown(() async {
+      room.dispose();
+      await first.events.close();
+      await returned.events.close();
+    });
+    Map<String, dynamic> state(int serial) => {
+      'type': 'state',
+      'roomHandoff': 1,
+      'roomDirectory': {'runReturn': true},
+      'room': {
+        'phase': 'running',
+        'startSerial': serial,
+        'playerCount': 2,
+        'seats': [
+          {'clientId': 'client-test'},
+          {'clientId': 'other-test'},
+        ],
+      },
+    };
+    void game(Map<String, Object> frame) =>
+        NativeRoomPort.receiveFrame(jsonEncode(frame));
+    room.start();
+    await Future<void>.delayed(Duration.zero);
+    for (final (serial, lobby) in [(5, first), (6, returned)]) {
+      lobby.events.add(state(serial));
+      room.bindNativeGame(serial);
+      game({'type': 'room-game-ready', 'serial': serial});
+      expect(lobby.sent.last['type'], 'prepare-room-handoff');
+      if (!lateClose || lobby == returned) {
+        lobby.closeCode = 4008;
+        lobby.closeReason = 'room handed off';
+        await lobby.events.close();
+      }
+      expect(room.connected, isTrue, reason: 'handoff of run $serial');
+      game({
+        'type': 'room-handoff-result',
+        'ok': true,
+        'owner': 'game',
+        'serial': serial,
+      });
+      if (serial == 6) break;
+      first.successor = returned;
+      game({
+        'type': 'room-handoff-ready',
+        'owner': 'lobby',
+        'serial': serial,
+        'ticket': 'a' * 43,
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(returned.sent.single['type'], 'complete-room-handoff');
+      returned.events.add(state(serial));
+      returned.events.add({
+        'type': 'room-handoff-result',
+        'ok': true,
+        'owner': 'lobby',
+        'serial': serial,
+      });
+      if (lateClose) {
+        first.events.add(state(serial - 1));
+        first.events.addError(StateError('retired lobby connection'));
+        await first.events.close();
+        expect(room.snapshot?.serial, serial);
+        expect(room.connected, isTrue);
+      }
+      room.unbindNativeGame(serial, returned: true);
+      expect(returned.sent.last['type'], 'run-returned');
+      expect(room.localSeat, 0);
+    }
+  }
+
+  test('returned lobby hands off the next run without reconnecting', () async {
+    await consecutiveHandoffs(lateClose: false);
+  });
+
+  test('retired lobby cannot overwrite or interrupt a handback', () async {
+    await consecutiveHandoffs(lateClose: true);
   });
 
   test('room snapshot validates capacity and preserves observer data', () {
