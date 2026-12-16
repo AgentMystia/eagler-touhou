@@ -297,7 +297,11 @@ bool GameSession::update(const GameSessionInput& input) {
             if(state.replay){
                 if(!playback.stage(next)){state.phase=GameSessionPhase::finished;return true;}
                 battle->replay_entry.read(playback.header(next));
+                // The outgoing stream still accepts bombs during the result screen.
+                // record_stage_entry samples power only after those inputs finish.
+                const auto outgoing_power=economy.power;
                 battle->replay_entry.restore(economy,animations.script_rng,false);
+                economy.power=outgoing_power;
                 battle->hud.score.continues=battle->replay_entry.continues;
             }
             if(!source||!battle->next_stage(*source,next)){error="stage transition failed: "+battle->error;return false;}

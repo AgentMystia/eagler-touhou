@@ -130,6 +130,8 @@ bool GameBattle::next_stage(GameResources& source,u32 number){
 }
 bool GameBattle::activate_stage(){
     bullets.reset();animations.retire_resource(resources.core.bullet);
+    // Apply the incoming snapshot before start_stage rebuilds the player's options.
+    if(replaying)economy.power=std::min(replay_entry.power,economy.max_power);
     if(!player->start_stage())return false;
     if(replaying&&!player->restore_replay_position(replay_entry))return false;
     items.reset();
