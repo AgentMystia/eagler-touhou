@@ -134,6 +134,9 @@ int run_replay(const std::filesystem::path& path, bool uncapped, bool frame_time
     const bool complete = state.finished && frames && ticks == frames && !*error() && !interrupted;
     std::fprintf(stderr, "TH09_REPLAY_END ticks=%u frames=%u cursor=%u score0=%u score1=%u hash=%u complete=%d\n",
         ticks, frames, last_active, state.scores[0], state.scores[1], state.hash, complete);
+    // Closing the launcher's viewer is a normal exit, never a completed verification.
+    if (interrupted && !uncapped && !frame_times && !*error() && SDL_GetHintBoolean("EAGLER_REPLAY_VIEWER", false))
+        return 0;
     if (!complete) std::fprintf(stderr, "Replay did not consume its complete input: %s\n", error());
     if (frame_times) {
         std::fputs("tick,stage,replay_frame,score0,score1,state_hash,work_ns,active_gameplay", stdout);

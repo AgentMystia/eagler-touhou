@@ -234,6 +234,7 @@ class DesktopGameSession {
         ),
         workingDirectory: _nativePath(saves.path),
         environment: {
+          if (replayPath != null) 'EAGLER_REPLAY_VIEWER': '1',
           'EAGLER_BGM_VOLUME': '${volumes['bgmVolume']}',
           if (onPreferencesChanged != null)
             'EAGLER_VOLUME_GLOBAL': useGlobalSettings ? '1' : '0',
