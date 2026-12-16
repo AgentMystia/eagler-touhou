@@ -963,7 +963,7 @@ void sample_keys(u16 (&out)[3]){
     gestures.enabled=touchControls.enabled;gestures.mode=touchControls.mode;gestures.unlimited=touchControls.mode==1;
     gestures.sensitivity=touchControls.sensitivity;gestures.two_finger=touchControls.twoFinger;gestures.double_tap=touchControls.doubleTap;
     gestures.controls(false,touchControls.focus,touchControls.bomb,touchControls.escape,
-        touchControls.joystickX*32767.f,touchControls.joystickY*32767.f);
+        touchControls.joystickX,touchControls.joystickY);
 #endif
     for(unsigned seat=0;seat<2;++seat)launcher_gamepad[seat]=eagler::input::GameplayPad(eagler::input::BrowserGamepadState(seat),seat);
     bool captured = false;

@@ -137,7 +137,7 @@ void sync_native_touch(){
     touch.enabled=controls.enabled;touch.unlimited=controls.mode==1;
     touch.two_finger=controls.twoFinger;touch.double_tap=controls.doubleTap;touch.sensitivity=controls.sensitivity;
     touch.controls(controls.fire,controls.focus,controls.bomb,controls.escape,
-        controls.joystickX*32767.f,controls.joystickY*32767.f);
+        controls.joystickX,controls.joystickY);
 }
 #endif
 bool interpolation_ready(){

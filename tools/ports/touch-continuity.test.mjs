@@ -72,6 +72,15 @@ for(const directory of directories.filter(directory => !["ports/th01","ports/th0
  if(existsSync(header))test(`${directory} (${variants}) held drag and joystick survive temporary movement blocks`,()=>{
   native(directory,'held-touch.cpp',[resolve(header,'..')]);
  });
+ if(directory==='ports/th08'||directory==='ports/th09')test(directory+' native joystick preserves partial axis deflection',()=>{
+  const file=directory==='ports/th08'?'GameHost.cpp':'Application.cpp';
+  const source=readFileSync(resolve(root,directory,'web/cpp/sdl',file),'utf8');
+  // Compile the actual SDL handoff against the title's controller, without a window.
+  const calls=source.match(/\b\w+\.controls\([^;]*?\.joystickX[^;]*?\.joystickY[^;]*?\);/g);
+  assert.equal(calls?.length,1,'expected one native axis handoff');
+  native(directory,'native-touch-axis.cpp',[resolve(header,'..')],[],temp=>
+   writeFileSync(join(temp,'native-axis.inc'),calls[0]));
+ });
  if(existsSync(module))test(directory+' same pointer resumes after native player identity changes',async()=>{
   const {TouchInput}=await import(pathToFileURL(module));
   assert(readFileSync(resolve(root,directory,'portable/sdl/GameHost.cpp'),'utf8').includes('gestureScope'),

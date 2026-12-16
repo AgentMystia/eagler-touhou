@@ -15,7 +15,9 @@ struct GameControls {
 struct Controls {
     bool enabled=false,fire=true,focus=false,twoFinger=false,doubleTap=false;
     int mode=1;
-    float sensitivity=1.5f,joystickX=0,joystickY=0;
+    float sensitivity=1.5f;
+    // Signed axis units [-32767, 32767]. The title controller normalizes once.
+    float joystickX=0,joystickY=0;
     std::uint32_t bomb=0,escape=0;
 };
 bool Configure(const char* path, GameControls game = {});
