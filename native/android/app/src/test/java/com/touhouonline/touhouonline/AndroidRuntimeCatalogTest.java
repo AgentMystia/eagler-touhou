@@ -126,6 +126,44 @@ public class AndroidRuntimeCatalogTest {
         assertThrows(IllegalArgumentException.class, () -> arguments(dedicated));
     }
 
+    @Test public void frameTimingRespectsLiveAndReplaySupport() throws Exception {
+        var diagnostics = new JSONObject().put("frameTimes", true);
+        for (String id : List.of("th08", "th09", "th10", "th11", "th12", "th15")) {
+            var launch = snapshot(id, false).put("diagnostics", diagnostics);
+            assertEquals(id, id.equals("th10"), arguments(launch).contains("--frame-times"));
+            var replay = arguments(launch.put("replayPath", "replay/test.rpy"));
+            assertTrue(id, replay.contains("--frame-times"));
+            assertEquals(id, id.equals("th09") ? "--frame-times" : new File(files.getRoot(), id + "-frame-times.csv").getPath(),
+                replay.get(replay.size() - 1));
+        }
+        var live = snapshot("th10", true).put("roomStart", room()).put("diagnostics", diagnostics);
+        assertTrue(arguments(live).contains("--frame-times"));
+        assertFalse(arguments(live.put("diagnostics", new JSONObject())).contains("--frame-times"));
+    }
+
+    @Test public void presentationAndMusicFlagsRespectRuntimeCapabilities() throws Exception {
+        for (String id : List.of("th08", "th09", "th10", "th11", "th12", "th15")) {
+            var launch = snapshot(id, false).put("musicPath", "music").put("locale", "ja-JP");
+            var prefs = launch.getJSONObject("preferences").put("music", "ogg-full").put("alwaysHitbox", true)
+                .put("vsyncEnabled", false).put("frameLimit60Enabled", false).put("renderScale", 3);
+            var flags = arguments(launch);
+            assertTrue(id, flags.containsAll(List.of("--always-hitbox", "--no-vsync")));
+            assertEquals(id, !id.equals("th09"), flags.contains("ja"));
+            assertEquals(id, id.equals("th12"), flags.contains("--high-refresh"));
+            assertEquals(id, id.equals("th12"), flags.contains("--full-music"));
+            assertEquals(id, id.equals("th08") || id.equals("th10"), flags.contains("--ogg-full"));
+            assertFalse(id, flags.contains("--limit-presentation-to-60"));
+            if (id.equals("th12") || id.equals("th15"))
+                assertEquals(id, "1", flags.get(flags.indexOf("--render-scale") + 1));
+            else assertFalse(id, flags.contains("--render-scale"));
+            prefs.put("music", "none").put("alwaysHitbox", false).put("vsyncEnabled", true);
+            var replay = arguments(launch.put("replayPath", "test.rpy"));
+            assertTrue(id, replay.contains("--no-music"));
+            for (String option : List.of("--adaptive-pacing", "--always-hitbox", "--no-vsync", "--full-music", "--ogg-full"))
+                assertFalse(id + " " + option, replay.contains(option));
+        }
+    }
+
     @Test public void launchFlagsFollowTheSelectedHost() throws Exception {
         for (String id : List.of("th11", "th12", "th15")) {
             var launch = snapshot(id, false).put("replayPath", "replay/test.rpy");

@@ -14,12 +14,12 @@
     "th10": {
       "game": "th10", "target": "th10", "room": "none", "touchSession": "shared",
       "launch": { "practice": true, "hitbox": true, "adaptivePacing": true, "limit60": true, "vsync": true, "pixelPerfect": true, "inputLatency": true, "oggFull": true,
-        "replay": { "firstStage": 1, "lastStage": 7, "timing": "uncapped" } }
+        "replay": { "firstStage": 1, "lastStage": 7, "timing": "uncapped", "frameTimes": "liveAndReplayFile" } }
     },
     "th10mp": {
       "game": "th10", "target": "th10-mp", "room": "required", "roomIdentity": "words128",
       "launch": { "hitbox": true, "limit60": true, "vsync": true, "pixelPerfect": true, "oggFull": true, "inputReplayGameId": 10,
-        "replay": { "firstStage": 1, "lastStage": 7, "timing": "paced" } }
+        "replay": { "firstStage": 1, "lastStage": 7, "timing": "paced", "frameTimes": "liveAndReplayFile" } }
     },
     "th11": {
       "game": "th11", "target": "th11", "room": "none",
