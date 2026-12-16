@@ -268,7 +268,11 @@ int run(const Options& options) {
             if (!options.frame_times.empty())
                 samples.push_back({before, began - start, SDL_GetTicksNS() - began,
                     before.active && after.active && before.stage == after.stage, timing});
-            if (before.expected && before.stage == last_stage) departing = before;
+            // The clear tick awards the bonus and advances progress.stage.
+            // Until loading runs, the cursor and score still belong to the
+            // departing scene. Sample them after that tick, before the reset.
+            if (before.expected && before.stage == last_stage)
+                departing = after.loading && after.stage != before.stage ? after : before;
             if (after.expected && !after.loading && after.stage != last_stage) {
                 if (last_stage) std::printf("TH15_REPLAY_LEAVE stage=%u frame=%u score=%llu\n",
                     last_stage, departing.cursor, static_cast<unsigned long long>(departing.score));
