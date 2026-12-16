@@ -229,22 +229,18 @@ def project(git, head, game, write_refs=False, track_normal=False):
                 trees[identity] = git.commit(identity)[0]
             return trees[identity]
 
-        def side_snapshot(identity, subtree):
-            # An independent branch can stage its own import before merging
-            # with the registered one (TH05). Trust only exact tree matches
-            # in that branch's split, never a later sync or write-back.
-            matches = set()
+        # An independent branch can stage its own import before merging
+        # with the registered one (TH05). Trust only exact tree matches
+        # in that branch's split, never a later sync or write-back.
+        side_snapshots = {}
+        if subtree_source:
             for join, mainline, split in staged_joins.get(prefix, []):
                 if (git.ancestor(initial["importCommit"], join)
-                        or git.ancestor(join, initial["importCommit"])
-                        or not git.ancestor(identity, mainline)):
+                        or git.ancestor(join, initial["importCommit"])):
                     continue
                 for row in git.run("log", "--format=%H %T", split).splitlines():
                     commit, snapshot = row.split()
-                    if snapshot == subtree:
-                        matches.add(commit)
-                        break
-            return matches.pop() if len(matches) == 1 else None
+                    side_snapshots.setdefault(snapshot, set()).add((mainline, commit))
 
         for line in lines:
             identity, *parents = line.split()
@@ -269,6 +265,15 @@ def project(git, head, game, write_refs=False, track_normal=False):
                     continue
                 subtree = empty_tree
             namespace.add(identity)
+            # Reuse consecutive snapshots only if they preserve every
+            # projected parent. Never discard a branch or guess a source.
+            if subtree in side_snapshots and not any(tree_of(p) == subtree for p in projected_parents):
+                matches = {commit for mainline, commit in side_snapshots[subtree]
+                           if git.ancestor(identity, mainline)
+                           and all(git.ancestor(p, commit) for p in projected_parents)}
+                if len(matches) == 1:
+                    mapping[identity] = matches.pop()
+                    continue
             if not projected_parents:
                 # A staged directory copy can precede its source join. Its
                 # first authoritative export is the validated source split;
@@ -281,11 +286,6 @@ def project(git, head, game, write_refs=False, track_normal=False):
                     if mapping[identity] is None:
                         namespace.discard(identity)
                     continue
-                if subtree_source:
-                    snapshot = side_snapshot(identity, subtree)
-                    if snapshot:
-                        mapping[identity] = snapshot
-                        continue
                 raise RuntimeError("Unanchored directory history: " + identity + " " + prefix)
             projected_parents = [parent for parent in projected_parents if not any(
                 parent != other and git.ancestor(parent, other) for other in projected_parents

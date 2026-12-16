@@ -229,11 +229,13 @@ class ProjectionTests(unittest.TestCase):
         prefix = "ports/th12/"
         staged = {prefix + "side.txt": "early\n"}
         source = self.commit({"side.txt": "early\n"}, [], "original side import")
-        split = self.commit({"side.txt": "later\n"}, [source], "side source update")
+        second = self.commit({"side.txt": "middle\n"}, [source], "another staged change")
+        split = self.commit({"side.txt": "later\n"}, [second], "side source update")
         for fault in ("mainline", "split", "staged", "joined", None):
             with self.subTest(fault=fault):
                 before = {prefix + "side.txt": "unknown\n"} if fault == "staged" else staged
                 copied = self.commit(before, [self.launcher], "stage side directory")
+                copied = self.commit({prefix + "side.txt": "middle\n"}, [copied], "stage update")
                 joined = {prefix + "side.txt": "different\n" if fault == "joined" else "later\n"}
                 message = ("side join\n\ngit-subtree-dir: ports/th12\ngit-subtree-mainline: "
                            + (self.launcher if fault == "mainline" else copied)
