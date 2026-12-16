@@ -43,7 +43,7 @@ extern "C" {
 Application* sdl_game_open(u32 chinese,u32 seed);
 void sdl_game_close();
 void sdl_loop_start(Application*);
-bool sdl_desktop_frame();
+bool sdl_desktop_frame(double scheduled_ms=-1);
 const char* sdl_error();
 int sdl_loop_tick(Application*,double,u32);
 void sdl_music_enabled(u32);
@@ -451,7 +451,7 @@ int main(int argc,char** argv){
             if(!pump_android_lifecycle()){exit_code=1;break;}
             if(android_lifecycle.IsPaused()){pacer.Reset();SDL_Delay(10);continue;}
 #endif
-            pacer.Wait();
+            const double stamp=pacer.WaitForGameFrame();
             const bool recording=!options.frame_times.empty()&&times.size()<1000000;
             touhou::sdl::Statistics graphics{};
             if(recording)graphics=*sdl_stats();
@@ -461,7 +461,7 @@ int main(int argc,char** argv){
 #ifdef __ANDROID__
             touhou::sdl::current()->begin_presentation_frame();
 #endif
-            const bool alive=sdl_desktop_frame();
+            const bool alive=sdl_desktop_frame(stamp);
 #ifdef __ANDROID__
             touhou::sdl::current()->trace_context(app->state.game.stage,app->state.game.stage_frames,
                                                 was_playing&&active_gameplay(*app)&&stage==app->state.game.stage);

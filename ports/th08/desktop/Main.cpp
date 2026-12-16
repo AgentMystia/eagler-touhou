@@ -50,7 +50,7 @@ void sdl_loop_stop();
 void sdl_loop_pause(u32);
 void sdl_keys_clear();
 #endif
-bool sdl_desktop_frame(bool profile=false);
+bool sdl_desktop_frame(bool profile=false,double scheduled_ms=-1);
 i32 sdl_loop_tick(BrowserRuntime*,double,u32);
 void sdl_music_source(u32);
 void sdl_music_enabled(u32);
@@ -135,7 +135,7 @@ void wait_for_presentation(){
     pacer.Wait();
 }
 
-void run_display_loop(){
+void run_display_loop(bool offline_game=false){
     eagler::presentation::SdlPresentationPacer pacer(SDL_GL_GetCurrentWindow(),options.limit_presentation);
 #ifdef __ANDROID__
     eagler::presentation::AndroidFrameTiming timing;
@@ -147,8 +147,10 @@ void run_display_loop(){
         if(!pump_android_lifecycle())break;
         if(android_lifecycle.IsPaused()){pacer.Reset();SDL_Delay(10);continue;}
 #endif
-        pacer.Wait();
-        const bool alive=sdl_desktop_frame();
+        double stamp=-1;
+        if(offline_game)stamp=pacer.WaitForGameFrame();
+        else pacer.Wait();
+        const bool alive=sdl_desktop_frame(false,stamp);
         if(!graphics_ok()||!alive)break;
     }
 }
@@ -701,7 +703,7 @@ int main(int argc,char** argv){
 #endif
     }else{
         sdl_loop_start();
-        run_display_loop();
+        run_display_loop(true);
         result=exit_code;
     }
     const auto* audio=sdl_audio_stats();

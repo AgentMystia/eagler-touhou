@@ -187,8 +187,8 @@ EAGLER_WASM_EXPORT("sdl_loop_start") void sdl_loop_start(th10::browser::Applicat
 #endif
 }
 #ifndef __EMSCRIPTEN__
-bool sdl_desktop_frame(){
-    double stamp=host_clock_ms();
+bool sdl_desktop_frame(double scheduled_ms){
+    double stamp=scheduled_ms>=0?scheduled_ms:host_clock_ms();
 #ifdef __ANDROID__
     const auto scheduled=touhou::sdl::current()->timing.frame_ms;
     if(scheduled>=0)stamp=scheduled;

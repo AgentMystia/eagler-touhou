@@ -6,8 +6,8 @@
 
 #include <algorithm>
 #include <cmath>
-#ifdef __ANDROID__
 #include <eagler/presentation/FrameDeadline.hpp>
+#ifdef __ANDROID__
 #include <SDL3/SDL_system.h>
 #include <jni.h>
 #include <EGL/egl.h>
@@ -76,6 +76,28 @@ public:
         deadline_failed_=false;
     }
 #endif
+    // Only offline desktop gameplay should compensate for late wake-ups.
+    // Replay and room loops own their clocks and continue to call Wait().
+    // Return the scheduled time in ms, or -1 to sample the host clock.
+    // A separate sample after sleeping can straddle a tick boundary and
+    // lose a slot in games which only process one tick per callback.
+    double WaitForGameFrame()
+    {
+#ifdef __ANDROID__
+        Wait();
+        return -1;
+#else
+        if (SwapPacesFrames(window_)) {
+            software_ = {};
+            return -1;
+        }
+        const auto now = SDL_GetTicksNS();
+        const auto target = software_.Target(now, interval_);
+        if (target > now) SDL_DelayPrecise(target - now);
+        return double(target) / 1e6;
+#endif
+    }
+
     void Wait()
     {
         const bool swap=SwapPacesFrames(window_);
@@ -104,9 +126,9 @@ public:
     }
 
 private:
+    FixedFrameDeadline software_;
 #ifdef __ANDROID__
     bool limited_=false;
-    FixedFrameDeadline software_;
     AndroidFrameTiming* timing_=nullptr;
     bool WaitDeadline()
     {

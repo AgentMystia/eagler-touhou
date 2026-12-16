@@ -1085,8 +1085,8 @@ int run(){
             if(lifecycle.IsPaused()){pacer.Reset();SDL_Delay(10);continue;}
             const auto presented=app.graphics.backend.stats.presentations;
 #endif
-            pacer.Wait();
-            double stamp=double(SDL_GetTicksNS())/1e6;
+            double stamp=pacer.WaitForGameFrame();
+            if(stamp<0)stamp=double(SDL_GetTicksNS())/1e6;
 #ifdef __ANDROID__
             follow_vsync=timing.SingleStep();
             if(timing.frame_ms>=0)stamp=timing.frame_ms;

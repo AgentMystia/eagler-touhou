@@ -350,11 +350,11 @@ EX("sdl_loop_start") void sdl_loop_start(){if(running||!runtime)return;running=t
 #endif
 }
 #ifndef __EMSCRIPTEN__
-bool sdl_desktop_frame(bool profile){
+bool sdl_desktop_frame(bool profile,double scheduled_ms){
     auto* renderer=profile?touhou::sdl::current():nullptr;
     const desktop::PresentationMeasurement measurement(desktop::tick_timing,
         renderer?&renderer->measure_present:nullptr,renderer?&renderer->present_ns:nullptr);
-    if(!renderer)return frame(sdl_host_clock(),reinterpret_cast<void*>(uintptr_t(loop_epoch)));
+    if(!renderer)return frame(scheduled_ms>=0?scheduled_ms:sdl_host_clock(),reinterpret_cast<void*>(uintptr_t(loop_epoch)));
 
     const auto ticks_before=frames;
     const auto presents_before=renderer->stats.presentations;
