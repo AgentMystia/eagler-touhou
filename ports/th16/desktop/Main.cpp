@@ -172,7 +172,7 @@ int run(const Options& options) {
         while (SDL_PollEvent(&event))
             if (!app->handle_event(event)) quitting = true;
         if (quitting) break;
-        // 节拍：不限帧的回放验收每轮固定一步；其余等到下一拍（落后超过一拍就重新对齐，不追帧）
+        // 回放验收每轮固定一步，正常速度由外层限速，避免墙钟补帧让采样跳过输入。
         const bool uncapped = benchmark && options.uncapped;
         auto now = SDL_GetTicksNS();
         if (!uncapped) {
@@ -183,7 +183,7 @@ int run(const Options& options) {
         const auto began = SDL_GetTicksNS();
         const GameSession::ReplayStatus before = app->replay_status();
         Application::FrameTiming frame;
-        if (uncapped) ok = app->step(timing ? &frame : nullptr);
+        if (benchmark) ok = app->step(timing ? &frame : nullptr);
         else ok = app->step_at(double(began) / 1000000000.0, timing ? &frame : nullptr);
         if (timing) {
             samples.push_back({before, began - start, SDL_GetTicksNS() - began,
