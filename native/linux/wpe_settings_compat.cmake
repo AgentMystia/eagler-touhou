@@ -27,6 +27,29 @@ function(launcher_align_wpe_settings_compat)
   endif()
   target_compile_options(${_plugin} PRIVATE
     "-include${CMAKE_CURRENT_LIST_DIR}/wpe_settings_compat.h")
+
+  # The pinned plugin forwards GError::code without its domain. In particular
+  # G_RESOLVER_ERROR_NOT_FOUND (0) cannot be decoded by WebResourceError.
+  # Substitute only the load-failure conversion, leaving the Pub cache intact.
+  set(_view "in_app_webview/in_app_webview.cc")
+  get_target_property(_sources ${_plugin} SOURCES)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_upstream}/${_view}")
+  file(READ "${_upstream}/${_view}" _original)
+  string(REPLACE "error ? static_cast<int64_t>(error->code) : -1"
+    "launcher_wpe_load_error(error)" _patched "${_original}")
+  if(NOT _view IN_LIST _sources OR _patched STREQUAL _original)
+    message(FATAL_ERROR "Review the pinned WPE load-error conversion")
+  endif()
+  set(_output "${CMAKE_CURRENT_BINARY_DIR}/wpe_load.cc")
+  if(EXISTS "${_output}")
+    file(READ "${_output}" _previous)
+  endif()
+  if(NOT _previous STREQUAL _patched)
+    file(WRITE "${_output}" "${_patched}")
+  endif()
+  list(REMOVE_ITEM _sources "${_view}")
+  set_property(TARGET ${_plugin} PROPERTY SOURCES "${_sources};${_output}")
+  target_include_directories(${_plugin} PRIVATE "${_upstream}/in_app_webview")
 endfunction()
 
 launcher_align_wpe_settings_compat()

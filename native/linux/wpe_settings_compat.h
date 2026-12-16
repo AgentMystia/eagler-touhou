@@ -3,8 +3,20 @@
 // uses the old name; map it for system headers that only expose the new one.
 #pragma once
 
-#ifdef LAUNCHER_WPE_NO_THEME_COLOR
 #include <wpe/webkit.h>
+
+// WPE forwards GLib failures as well as WebKit errors. Only WebKit codes
+// have the meaning expected by the Dart side of the Linux plugin.
+static inline int launcher_wpe_load_error(const GError* error) {
+  if (!error) return WEBKIT_NETWORK_ERROR_FAILED;
+  if (g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
+    return WEBKIT_NETWORK_ERROR_CANCELLED;
+  if (error->domain == G_RESOLVER_ERROR || error->domain == G_IO_ERROR)
+    return WEBKIT_NETWORK_ERROR_TRANSPORT;
+  return error->code;
+}
+
+#ifdef LAUNCHER_WPE_NO_THEME_COLOR
 // Older WPE releases cannot report a page's optional meta theme color.
 // Return the plugin's normal "no color" result without reading the output.
 static inline gboolean launcher_no_theme_color(WebKitWebView*, WebKitColor*) {
