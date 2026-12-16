@@ -10,7 +10,8 @@ const endings=['failure','upload','signal'];
 const products=Object.entries(COOPERATIVE_SPECTATOR_MARKERS);
 const roomBudget=endings.length*products.length;
 // Each scenario opens five lobby, four player/signal and five spectator sockets.
-const connectionBudget=roomBudget*14;
+// Completed streams also get a new lobby observer after End.
+const connectionBudget=roomBudget*14+products.length*endings.filter(end=>end!=='failure').length;
 const port=await new Promise(resolve=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>resolve(p));});});
 const child=spawn(process.execPath,[fileURLToPath(new URL('../src/netplay-relay.mjs',import.meta.url))],{windowsHide:true,
   env:{...process.env,EAGLER_NETPLAY_GAMEPLAY_RELAY_FALLBACK:'1',EAGLER_NETPLAY_RELAY_HOST:'127.0.0.1',EAGLER_NETPLAY_RELAY_PORT:String(port),EAGLER_NETPLAY_PUBLIC_NICKNAMES:'0',
@@ -93,6 +94,7 @@ try{
   assert.deepEqual(viewer.binary.filter(b=>b[2]===78).map(b=>b.readUInt32LE(16)),Array.from({length:length+1},(_,i)=>600+i));
   assert.equal(viewer.binary.filter(b=>b[2]===83&&b[5]===4).length,1,'one fixed entry frontier even if a stage changes during bootstrap');
   const late2=await open(`room=${id}&lobby=${prefix}later&member=${prefix}member_later`);send(late2,{type:'spectate'});await wait(()=>room(host)?.spectatorCount===3,'second admission');
+  await wait(()=>late2.json.some(m=>m.type==='spectator-start'&&m.serial===1),'active stage invites a new viewer');
   const current=await open(base+`&spectator=${prefix}later&member=${prefix}member_later`);await wait(()=>current.binary.length===3,'latest stage only');
   assert.deepEqual(current.binary.map(b=>b[2]===83?b.readUInt32LE(20):b.readUInt32LE(16)),[next,next,next+1]);
   let returning=current;
@@ -113,6 +115,12 @@ try{
   }else{
     upload(p0,event(marker,3,next+1,5,4));
     await wait(()=>[early,viewer,returning].every(s=>s.binary.at(-1)?.[2]===83&&s.binary.at(-1)?.[5]===3),'continuous replay reaches End');
+    // The launcher must wait for the next run instead of opening a receiver
+    // for the completed run. Existing receivers can still finish playback.
+    const after=await open(`room=${id}&lobby=${prefix}after&member=${prefix}member_after`);
+    send(after,{type:'spectate'});
+    await wait(()=>after.json.some(m=>m.type==='spectator-waiting'&&m.serial===1),'viewer after End waits in the lobby');
+    assert.equal(after.json.some(m=>m.type==='spectator-start'),false);
     const lengths=[early,viewer,returning].map(s=>s.binary.length);
     const stop=Buffer.from([0xe8,0x53,0x54,0x4f,0x50,1]);
     if(ending==='upload')p0.ws.send(stop);else send(s0,{type:'spectator-stop'});
