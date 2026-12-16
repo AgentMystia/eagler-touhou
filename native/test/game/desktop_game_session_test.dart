@@ -129,7 +129,10 @@ void main() {
   test('Desktop touch follows the device default until explicitly set', () {
     for (final id in ['th08', 'th09', 'th10', 'th11', 'th12', 'th15']) {
       final title = game(id);
-      expect(title.settings.runtime(false)!.supportsDesktopTouch, isTrue);
+      final profile = title.settings.runtime(false)!;
+      expect(profile.supportsDesktopTouch, isTrue, reason: id);
+      expect(profile.desktopFlags, contains('desktopTouch'), reason: id);
+      expect(profile.flags, isNot(contains('desktopTouch')), reason: id);
       for (final detected in [true, false]) {
         for (final manual in [null, true, false]) {
           final settings = GamePreferences.resolve(
