@@ -132,9 +132,13 @@ def project(git, head, game, write_refs=False, track_normal=False):
         raise RuntimeError("Game requires separate normal and multiplayer directories")
     roots = {row["head"] for row in imports + moves if row.get("target") != "launcher"}
     lines = git.run("rev-list", "--reverse", "--topo-order", "--parents", head).splitlines()
+    # Rewritten imports can mention obsolete split IDs not present in a
+    # fresh clone. Only reachable commits can be additional join tips.
+    reachable = {line.partition(" ")[0] for line in lines}
     # Track actual subtree merge sources too, so subsequent write-back merges
     # can advance the projected fork relationship through real Git ancestry.
     joins = {}
+    staged_joins = {}
     for line in lines:
         identity, *parents = line.split()
         tree, _, message = git.commit(identity)
@@ -155,9 +159,14 @@ def project(git, head, game, write_refs=False, track_normal=False):
             if git.subtree(tree, directory) != git.commit(parents[1])[0]:
                 continue
             split = parents[1]
-        if git.ancestor(split, head):
+        if split in reachable:
             roots.add(split)
             joins.setdefault(directory, set()).add(split)
+            if (len(parents) == 2 and b"Port-History-Writeback" not in trailers
+                    and split == parents[1]
+                    and trailers.get(b"git-subtree-mainline") == parents[0].encode("ascii")
+                    and git.subtree(tree, directory) == git.commit(split)[0]):
+                staged_joins.setdefault(directory, []).append((identity, parents[0], split))
     foreign = set(git.run("rev-list", *sorted(roots)).splitlines())
     results = {}
     for title in titles:
@@ -220,6 +229,23 @@ def project(git, head, game, write_refs=False, track_normal=False):
                 trees[identity] = git.commit(identity)[0]
             return trees[identity]
 
+        def side_snapshot(identity, subtree):
+            # An independent branch can stage its own import before merging
+            # with the registered one (TH05). Trust only exact tree matches
+            # in that branch's split, never a later sync or write-back.
+            matches = set()
+            for join, mainline, split in staged_joins.get(prefix, []):
+                if (git.ancestor(initial["importCommit"], join)
+                        or git.ancestor(join, initial["importCommit"])
+                        or not git.ancestor(identity, mainline)):
+                    continue
+                for row in git.run("log", "--format=%H %T", split).splitlines():
+                    commit, snapshot = row.split()
+                    if snapshot == subtree:
+                        matches.add(commit)
+                        break
+            return matches.pop() if len(matches) == 1 else None
+
         for line in lines:
             identity, *parents = line.split()
             if identity in owned:
@@ -255,6 +281,11 @@ def project(git, head, game, write_refs=False, track_normal=False):
                     if mapping[identity] is None:
                         namespace.discard(identity)
                     continue
+                if subtree_source:
+                    snapshot = side_snapshot(identity, subtree)
+                    if snapshot:
+                        mapping[identity] = snapshot
+                        continue
                 raise RuntimeError("Unanchored directory history: " + identity + " " + prefix)
             projected_parents = [parent for parent in projected_parents if not any(
                 parent != other and git.ancestor(parent, other) for other in projected_parents
