@@ -24,6 +24,8 @@ Flutter 校验 DATA 和运行包身份，再向 Relay 发送准备。游戏通�
 
 用 Gradle 构建时，`BUILD_DIR` 指向 `native/build/app/intermediates/cxx/RelWithDebInfo/<配置 ID>/obj/<ABI>`。该目录直接包含 `libSDL3.so` 和游戏库。多 ABI 包要为每个 ABI 分别指定对应目录并执行一次。单独运行 CMake 时仍传入包含 `sdk/` 与 `game-*/` 的构建目录。
 
+按 ABI 查看 `runtimeLibraries` 和 `otherLibraries` 中各库的 Build ID、依赖、原始字节数和 ZIP 条目占用。比较两个包的原生库体积时使用 `compressedNativeBytes`，整包差值另按 APK 文件长度计算，包含资源、签名和对齐开销。提供构建目录后，`linkedSymbolOwners` 还会核对 ImGui、触控、房间 HUD 和网络宿主各自的代表函数，检测游戏库内重复链接的实现。
+
 SDL_ttf、FreeType 和 HarfBuzz 共用一份动态库。ImGui 通过这份库访问 FreeType，HarfBuzz 只供库内使用。升级后实机核对游戏文字、触控和聊天。作品专用许可由目标属性 `EAGLER_ANDROID_LICENSES` 声明，同名文件的内容须一致。
 
 Android 宿主在窗口与 Surface 创建时请求当前分辨率的最高刷新率。关闭「高帧率」时由游戏限制画面为每秒 60 帧，屏幕请求不变。API 30 起使用 `Surface.setFrameRate`，较早版本使用窗口偏好。默认交换间隔为 `1`。实际刷新率和显示间隔由设备采样验收。[平台约定](../../docs/adaptation/presentation.md#原生画面提交)

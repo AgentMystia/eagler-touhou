@@ -1,6 +1,7 @@
 """Report packaged Android runtime identities, ELF dependencies and symbol owners."""
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -11,6 +12,14 @@ from zipfile import ZipFile
 
 MACHINES = {"arm64-v8a": 183, "x86_64": 62}
 SYMBOLS = ("SDL_Init", "TTF_Init", "hb_buffer_create", "FT_Init_FreeType", "SSL_new")
+# Check one implementation per shared component in the unstripped symbol table.
+# A local definition in a game library would be invisible in the APK's dynsym.
+CPP_COMPONENTS = {
+    "ImGui::CreateContext(ImFontAtlas*)": "libeagler_android_imgui.so",
+    "eagler::touch::Configured()": "libeagler_android_touch.so",
+    "eagler::overlay::DrawRoomHud(SDL_Window*, int, int, int, int)": "libeagler_android_room_chat.so",
+    "eagler::netplay::RoomHost::Pump(bool)": "libeagler_android_room_host.so",
+}
 PACKAGED_DEPENDENCY = re.compile(r"lib(?:eagler_android_\w+|SDL3(?:_ttf)?|c\+\+_shared)\.so")
 
 
@@ -23,7 +32,7 @@ def build_id(notes, library):
 
 def check_linked_symbols(build, libraries, runtimes, readelf):
     """Inspect local definitions stripped from the APK, matching each ELF by build ID."""
-    owners = {symbol: [] for symbol in SYMBOLS}
+    owners = {symbol: [] for symbol in (*SYMBOLS, *CPP_COMPONENTS)}
     # AGP sets one LIBRARY_OUTPUT_DIRECTORY per ABI. Standalone CMake
     # keeps targets in their respective subdirectories. Never mix layouts.
     flat = (build / "libSDL3.so").is_file()
@@ -38,18 +47,19 @@ def check_linked_symbols(build, libraries, runtimes, readelf):
         elif not flat and name.startswith("libSDL3"):
             directory /= "sdk/SDL_ttf" if name == "libSDL3_ttf.so" else "sdk/SDL"
         library = directory / name
-        output = subprocess.run([readelf, "--notes", "--symbols", "--wide", str(library)],
+        output = subprocess.run([readelf, "--notes", "--symbols", "--wide", "--demangle", str(library)],
                                 check=True, capture_output=True, text=True).stdout
         if "'.symtab'" not in output or build_id(output, name) != info.get("buildId"):
             raise ValueError(f"{library} is stripped or differs from the APK")
         for line in output.split("'.symtab'", 1)[1].splitlines():
-            fields = line.split()
+            fields = line.split(maxsplit=7)
             if len(fields) >= 8 and fields[6] != "UND" and fields[7] in owners:
                 owners[fields[7]].append(name)
     expected = {"SDL_Init": "libSDL3.so", "TTF_Init": "libSDL3_ttf.so",
                 "FT_Init_FreeType": "libSDL3_ttf.so", "hb_buffer_create": "libSDL3_ttf.so"}
     if "libeagler_android_room_host.so" in libraries:
         expected["SSL_new"] = "libeagler_android_room_host.so"
+    expected.update((symbol, name) for symbol, name in CPP_COMPONENTS.items() if name in libraries)
     for symbol, found in owners.items():
         if found != ([expected[symbol]] if symbol in expected else []):
             raise ValueError(f"Unexpected static definitions for {symbol}: {found}")
@@ -74,9 +84,11 @@ def library_info(archive, entry, expected_machine, readelf, scratch):
         parts = line.split()
         if len(parts) >= 8 and parts[0][:-1].isdigit() and parts[6] != "UND":
             definitions.add(parts[7].split("@", 1)[0])
-    info = {"bytes": entry.file_size, "needed": dependencies}
+    info = {"bytes": entry.file_size, "compressedBytes": entry.compress_size, "needed": dependencies}
     if "Build ID:" in output:
         info["buildId"] = build_id(output, extracted.name)
+    else:
+        info["sha256"] = hashlib.sha256(data).hexdigest()
     return info, definitions
 
 
@@ -148,9 +160,13 @@ def inspect(path, abis, runtime_names, readelf, require_shared_fonts, build=None
                                          or owners["FT_Init_FreeType"] != ["libSDL3_ttf.so"]
                                          or owners["hb_buffer_create"]):
                 raise ValueError(f"{abi}: expected one shared font library with private HarfBuzz: {owners}")
-            report[abi] = {"runtimeLibraries": {f"lib{runtime}.so": libraries[f"lib{runtime}.so"]
-                                                for runtime in sorted(installed)},
+            runtime_libraries = {f"lib{runtime}.so": libraries[f"lib{runtime}.so"]
+                                 for runtime in sorted(installed)}
+            report[abi] = {"runtimeLibraries": runtime_libraries,
+                           "otherLibraries": {name: info for name, info in libraries.items()
+                                              if name not in runtime_libraries},
                            "symbolOwners": owners,
+                           "compressedNativeBytes": sum(info["compressedBytes"] for info in libraries.values()),
                            "uncompressedNativeBytes": sum(info["bytes"] for info in libraries.values())}
             if build:
                 report[abi]["linkedSymbolOwners"] = check_linked_symbols(
