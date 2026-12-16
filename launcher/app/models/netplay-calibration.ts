@@ -1,5 +1,6 @@
 import type {Translate, UiMessageKey} from '../i18n';
 import {parseMeasuredNetplayTiming} from '../../src/contracts/netplay-timing.mts';
+import {calibrationReportData} from '../../src/launcher/calibration-report-data.mts';
 
 export interface CalibrationSnapshot {
   epoch: number;
@@ -41,20 +42,8 @@ export function createNetplayCalibration(options: CalibrationOptions) {
     } else if (['waiting', 'stabilizing', 'measuring', 'negotiating', 'retrying', 'suspended', 'unavailable'].includes(String(raw.phase))) {
       clearTimer(); connection = Object.freeze({...raw});
     } else return;
-    const calibration = raw.calibration && typeof raw.calibration === 'object' ? raw.calibration as Record<string, unknown> : null;
-    const players = Array.isArray(calibration?.players) ? calibration.players as Record<string, unknown>[] : null;
-    if (timing && timing.route !== 'spectator' && calibration && players && [2, 3].includes(players.length) &&
-      players.every((p, index) => p && p.player === index && Number.isInteger(p.p95Us) && Number(p.p95Us) >= 1 && Number(p.p95Us) <= 1_000_000 &&
-        Number.isInteger(p.samples) && Number(p.samples) >= 96 && Number(p.samples) <= 120 && p.lost === 120 - Number(p.samples))) {
-      const game = ['th08mp', 'th09mp', 'th10mp'].includes(String(calibration.game)) ? String(calibration.game) : 'th09mp';
-      report = Object.freeze({schema: `eagler-touhou/${game.slice(0, 4)}-calibration-report/1`, game, ...timing,
-        completedAt: calibration.completedAt, runtimeBuild: calibration.build, localPlayer: calibration.localPlayer,
-        players: players.map(p => ({player: p.player, p95Us: p.p95Us, samples: p.samples, lost: p.lost, minUs: p.minUs, maxUs: p.maxUs, meanUs: p.meanUs})),
-        formula: 'B=max(1,ceil(floor(max(players.p95Us)/2)*60/1000000)); automatic hybrid P=min(configuredReserve,B-1), configuredReserve<=2; automatic D=B-P>=1',
-        measurement: 'Startup input-channel RTT; arrival-triggered echo and high-resolution clock; frozen for this match',
-        method: calibration.method, intervalMs: calibration.intervalMs, tailWaitMs: calibration.tailWaitMs, scope: calibration.scope,
-        probes: calibration.probes, windowStart: calibration.windowStart, windowEnd: calibration.windowEnd, userAgent: options.userAgent});
-    }
+    const data = timing && calibrationReportData(timing, raw, options.userAgent);
+    if (data) report = Object.freeze(data);
     publish();
   }
   return {

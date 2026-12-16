@@ -60,12 +60,33 @@ test('calibration report validates ordered samples, preserves exact fields and c
   const {model, clock} = fixture(); const invalid = ready(); invalid.calibration.players[1].lost = 1;
   model.record(invalid, 1); assert.equal(model.getSnapshot().connection.phase, 'ready'); assert.equal(model.getSnapshot().report, null);
   const input = ready(); input.calibration.game = 'unknown'; model.record(input, 1);
-  assert.equal(model.getSnapshot().report.game, 'th09mp'); assert.equal(model.getSnapshot().report.schema, 'eagler-touhou/th09-calibration-report/1');
+  assert.equal(model.getSnapshot().report, null);
+  delete input.calibration.game; model.record(input, 1); // Older TH09 packages omit the game.
+  assert.equal(model.getSnapshot().report.game, 'th09mp'); assert.equal(model.getSnapshot().report.schema, 'eagler-touhou/th09-calibration-report/2');
   clock.tick(500); model.openReport('RTC P95 is different from live RTT'); const report = JSON.parse(model.getSnapshot().reportText);
   assert.equal(report.copiedAt, '1970-01-01T00:00:00.500Z'); assert.equal(report.userAgent, 'synthetic-agent');
   assert.equal(report.liveNetworkDisplay, 'RTC P95 is different from live RTT'); assert.equal(report.players[0].meanUs, 50000);
   assert.equal(report.formula, 'B=max(1,ceil(floor(max(players.p95Us)/2)*60/1000000)); automatic hybrid P=min(configuredReserve,B-1), configuredReserve<=2; automatic D=B-P>=1');
   clock.tick(1000); assert.equal(JSON.parse(model.getSnapshot().reportText).copiedAt, report.copiedAt); model.dispose();
+});
+
+test('copied diagnostics use the measured product and public timing names without changing wire data', () => {
+  for (const game of ['th05mp', 'th075mp', 'th08mp', 'th09mp', 'th10mp', 'th11mp', 'th12mp', 'th13mp', 'th15mp']) {
+    const {model} = fixture(), input = ready();
+    Object.assign(input.calibration, {game, method: 'adonis2-129-probes-16ms-tail200ms'});
+    const original = JSON.stringify(input);
+    model.record(input, 1); model.openReport('RTC');
+    const {reportText, connection} = model.getSnapshot();
+    assert.doesNotMatch(reportText, /adonis/i);
+    const report = JSON.parse(reportText);
+    assert.equal(report.game, game);
+    assert.equal(report.schema, 'eagler-touhou/' + game.slice(0, -2) + '-calibration-report/2');
+    assert.equal(report.timingMode, 2);
+    assert.equal(report.method, 'startup-129-probes-16ms-tail200ms');
+    assert.equal(connection.adonisMode, 2);
+    assert.equal(JSON.stringify(input), original);
+    model.dispose();
+  }
 });
 
 test('calibration connection preserves original bilingual copy and measured P95 rather than mean', async () => {
