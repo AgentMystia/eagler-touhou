@@ -119,6 +119,18 @@ bool GameSession::start_replay_file(const char* path) {
     return start_game_direct(1);
 }
 
+void GameSession::ReplayStatus::set_segment(const ReplayStageSegment& segment, i32 consumed, bool final_clear) {
+    stage = segment.stage;
+    cursor = consumed;
+    expected = segment.frames;
+    // 0x42e150 通关奖励已入账，回放走 0x43f240，录制才会继续走 0x42d7b0 的倒计时。
+    if (final_clear && (stage == 6 || stage == 7) && cursor > 0 &&
+        expected - cursor == GameManager::kSettlementFrames) {
+        settlement_tail = GameManager::kSettlementFrames;
+        completed = true;
+    }
+}
+
 GameSession::ReplayStatus GameSession::replay_status() const {
     ReplayStatus status;
     status.completed = replay_completed_;
@@ -127,8 +139,9 @@ GameSession::ReplayStatus GameSession::replay_status() const {
     status.stage = game.stage ? game.stage->stage_number : globals.stage;
     status.score = globals.score;
     if (const ReplayStageSegment* segment = current_replay_segment_()) {
-        status.cursor = replay_cursor_.frame_index;
-        status.expected = segment->frames;
+        const bool final_clear = game.mode == 1 && (game.flags & GameManager::kStageClear) &&
+                                 segment == &replay_file_.stages.back() && segment->stage == status.stage;
+        status.set_segment(*segment, replay_cursor_.frame_index, final_clear);
     }
     status.active = game.mode == 1 && game.player_live && supervisor.current == SceneId::Game &&
                     (game.flags & (GameManager::kLoading | GameManager::kMenuOpen)) == 0;

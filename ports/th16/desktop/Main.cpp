@@ -5,7 +5,7 @@
 //   th16 [--data-dir DIR] [--save-dir DIR] [--font TTC] [--font-map FILE] [--music-dir DIR] [--render-scale 1|2]
 //        [--replay FILE [--uncapped] [--frame-times CSV]]
 // 原版函数锚点：节拍对应 0x45a8a0 主循环的 QueryPerformanceCounter 步进；--replay 走 0x448c10 → 0x447760(1) → 0x42cb60。
-// 与相邻模块的关系：路径取自 sdl/RuntimePaths.hpp；回放观测取自 GameSession::ReplayStatus（输入读完即完成，
+// 与相邻模块的关系：路径取自 sdl/RuntimePaths.hpp；回放观测取自 GameSession::ReplayStatus（通关结算尾帧单列，
 // 未播完返回 1）；帧时 CSV 的列与 th13 / th17 桌面入口的语义一致。
 #include <eagler/io/OutputPath.hpp>
 #include "sdl/Application.hpp"
@@ -107,10 +107,13 @@ bool write_frames(const std::string& path, const Options& options, const std::ve
     return bool(file);
 }
 
-// 回放验收：按段打印进入 / 离开 / 进度，输入读完即完成；游标停住或提前离开场景都判失败
+// 回放验收：按输入段打印进入 / 离开 / 进度，未完成时游标停住或提前离开场景都判失败
 bool observe_replay(const GameSession::ReplayStatus& before, const GameSession::ReplayStatus& after, bool game_live,
                     i32& last_stage, i32& next_progress, i32& idle) {
     if (after.completed) {
+        if (after.settlement_tail)
+            std::printf("TH16_REPLAY_SETTLEMENT stage=%d consumed=%d expected=%d recorded_settlement_tail=%d\n",
+                        after.stage, after.cursor, after.expected, after.settlement_tail);
         std::printf("TH16_REPLAY_END stage=%d frame=%d score=%d\n", after.stage, after.cursor, after.score);
         return true;
     }
@@ -118,7 +121,7 @@ bool observe_replay(const GameSession::ReplayStatus& before, const GameSession::
         std::fprintf(stderr, "TH16_REPLAY_STOP reason=scene-exit stage=%d frame=%d\n", before.stage, before.cursor);
         return false;
     }
-    if (before.expected && after.stage != last_stage) {
+    if (last_stage && before.expected && after.stage != last_stage) {
         std::printf("TH16_REPLAY_LEAVE stage=%d frame=%d score=%d\n", last_stage, before.cursor, before.score);
     }
     if (after.expected && after.stage != last_stage) {
@@ -161,7 +164,7 @@ int run(const Options& options) {
     auto next = start;
     bool ok = true, completed = false, quitting = false;
     unsigned steps = 0;
-    i32 last_stage = app->replay_status().stage, next_progress = 6000, idle = 0;
+    i32 last_stage = 0, next_progress = 6000, idle = 0;
     std::vector<Sample> samples;
     if (timing) samples.reserve(120000);
     while (true) {

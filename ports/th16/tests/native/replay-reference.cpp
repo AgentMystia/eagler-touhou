@@ -9,6 +9,7 @@
 #include "Test.hpp"
 
 #include "game/Replay.hpp"
+#include "game/GameSession.hpp"
 #include "game/ReplayFile.hpp"
 #include "game/ReplayRecording.hpp"
 
@@ -167,6 +168,24 @@ int main() {
                  "0x4263e0 fps thresholds 30/40");
 
     check_playback(report);
+
+    // 0x42e150 / 0x42d7b0：通关时回放已回标题，原记录仍有 380 帧结算。
+    for (const auto stage : {5, 6, 7}) {
+        ReplayStageSegment segment;
+        segment.stage = i16(stage);
+        segment.frames = 1380;
+        for (bool cleared : {false, true}) {
+            for (int cursor : {999, 1000, 1001}) {
+                GameSession::ReplayStatus status;
+                status.stage = stage + 1;  // 场景切换可能先于输入段
+                status.set_segment(segment, cursor, cleared);
+                const bool complete = stage >= 6 && cleared && cursor == 1000;
+                report.check(status.stage == stage && status.expected == 1380 && status.cursor == cursor &&
+                                 status.completed == complete && status.settlement_tail == (complete ? 380 : 0),
+                             "only an exact final clear accounts for settlement without advancing the cursor");
+            }
+        }
+    }
 
     ReplayFile original = synthetic_replay();
     std::vector<u8> encoded;

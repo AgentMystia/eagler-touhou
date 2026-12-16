@@ -55,6 +55,7 @@ public:
         kStageClear = 0x4000,
         kStageTransition = 0x10000,
     };
+    static constexpr i32 kSettlementFrames = 0x17c;  // 0x42d7b0：通关到进入结局的计时
 
     int stage_music_slot = 0;
     bool preserve_stage_bgm = false;
