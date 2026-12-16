@@ -2258,7 +2258,17 @@ TH09_EXPORT("th09_replay_view_info") const u32* th09_replay_view_info(){
     static u32 values[9]{};values[0]=2;values[2]=replay_view_total;
     const bool active=probe&&!network.active&&!spectator_mode&&!probe->in_title&&probe->session&&probe->session->is_replay&&probe->world;
     values[3]=!active||(active&&(probe->over||probe->complete));
-    if(active){const auto& selection=probe->world->configuration.selection;const auto stage=u32(selection.stage);values[1]=(stage<10?replay_view_offsets[stage]:0)+probe->session->replay_frame();values[4]=selection.difficulty;values[5]=selection.characters[0];values[6]=selection.characters[1];values[7]=stage;values[8]=u32(probe->world->rules.progress.round);}
+    if(active){
+        const auto& world=*probe->world;
+        const auto& selection=world.configuration.selection;
+        const auto stage=u32(selection.stage);
+        values[1]=(stage<10?replay_view_offsets[stage]:0)+probe->session->replay_frame();
+        values[4]=selection.difficulty;values[5]=selection.characters[0];values[6]=selection.characters[1];values[7]=stage;
+        // end_round counts a win immediately. The next round only starts on
+        // reset_round, and the final result never starts another round.
+        const auto round=world.rules.progress.round;
+        values[8]=u32(round-(round>0 && world.scene && world.scene->phase!=0));
+    }
     return values;
 }
 TH09_EXPORT("th09_replay_view_step") u32 th09_replay_view_step(u32 render){

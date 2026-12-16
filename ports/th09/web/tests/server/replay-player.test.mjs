@@ -33,8 +33,13 @@ test('JSON markers appear immediately; retail Replay discovers exact boundaries 
   const callbacks=new Map();let id=0,frame=0,time=0;
   const old={raf:globalThis.requestAnimationFrame,cancel:globalThis.cancelAnimationFrame,document:globalThis.document};
   globalThis.document={hidden:false};globalThis.requestAnimationFrame=fn=>{callbacks.set(++id,fn);return id;};globalThis.cancelAnimationFrame=n=>callbacks.delete(n);
+  let story=false;
   const heap=new ArrayBuffer(4096),core={HEAPU8:new Uint8Array(heap),HEAPU32:new Uint32Array(heap),
-    _th09_replay_view_info(){this.HEAPU32.set([2,frame,600,+(frame>=600),1,7,14,9,frame>=400?2:frame>=160?1:0]);return 0;},
+    _th09_replay_view_info(){
+      const stage=story ? (frame<300?7:8) : 9;
+      const round=story ? +(stage===7?frame>=160:frame>=400) : frame>=400?2:frame>=160?1:0;
+      this.HEAPU32.set([2,frame,600,+(frame>=600),1,7,14,stage,round]);return 0;
+    },
     _th09_file_buffer:()=>1024,_th09_play_replay(){if(this.HEAPU8[1024]===255)return 0;frame=0;return 1;},
     _th09_replay_view_step(){frame++;return 1;},
     _th09_loop_stop(){},_th09_loop_pause(){},_th09_replay_view_silent(){},_th09_audio_pump(){},_th09_suspend(){}};
@@ -53,5 +58,14 @@ test('JSON markers appear immediately; retail Replay discovers exact boundaries 
     assert.throws(()=>player.play('bad.rpy',new Uint8Array([255])));
     assert.equal(player.state().path,'retail.rpy');assert.deepEqual(player.state().roundStarts,[0,160,400]);
     player.play('other.rpy',new Uint8Array([3]));assert.deepEqual(player.state().roundStarts,[0]);
+    story=true;
+    player.play('story.rpy',new Uint8Array([4]));
+    player.control('pause');
+    for(const target of [500,90,250,500]){
+      player.control('seek',target);
+      for(let n=0;n<20&&player.state().seeking;n++)draw();
+      assert.equal(frame,target);
+      assert.deepEqual(player.state().roundStarts,[0,160,300,400]);
+    }
   }finally{player.close();globalThis.requestAnimationFrame=old.raf;globalThis.cancelAnimationFrame=old.cancel;globalThis.document=old.document;}
 });
