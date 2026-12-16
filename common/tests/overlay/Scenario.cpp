@@ -91,8 +91,10 @@ void finger(SDL_EventType type, SDL_FingerID id, float x, float y, touch::Pointe
     event.tfinger.windowID = SDL_GetWindowID(window);
     event.tfinger.touchID = 1;
     event.tfinger.fingerID = id;
-    event.tfinger.x = x / 960.f;
-    event.tfinger.y = y / 540.f;
+    int width=0,height=0;
+    check(SDL_GetWindowSize(window,&width,&height) && width>0 && height>0,"touch viewport");
+    event.tfinger.x = x / width;
+    event.tfinger.y = y / height;
     touch::ProcessEvent(event,pointer);
 }
 
@@ -458,6 +460,22 @@ void checkIsolation(SDL_WindowID other) {
     check(SDL_SetWindowSize(window,720,540) && SDL_SyncWindow(window),"resize");
     draw(false);
     check(touch::Sample().joystickX==0,"resize left movement active");
+    // Default joystick and action targets must remain independently reachable.
+    const auto checkBomb=[](int width,int height,float bombX,float bombY) {
+        check(SDL_SetWindowSize(window,width,height) && SDL_SyncWindow(window),"compact resize");
+        draw(false);
+        const auto before=touch::Sample().bomb;
+        finger(SDL_EVENT_FINGER_DOWN,1,96,height-70.f);
+        check(touch::Sample().joystickX>0,"compact movement");
+        finger(SDL_EVENT_FINGER_DOWN,2,bombX,bombY);
+        finger(SDL_EVENT_FINGER_UP,2,bombX,bombY);
+        const auto held=touch::Sample();
+        check(held.bomb==before+1 && held.joystickX>0,"bomb while steering");
+        finger(SDL_EVENT_FINGER_UP,1,96,height-70.f);
+        check(touch::Sample().joystickX==0,"compact release");
+    };
+    checkBomb(640,360,402,264);
+    checkBomb(320,568,186,504);
     check(SDL_SetWindowSize(window,960,540) && SDL_SyncWindow(window),"restore size");
     draw(false);
 }

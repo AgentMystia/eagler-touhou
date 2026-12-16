@@ -3,6 +3,7 @@
 #include <eagler/input/SdlWindowInput.hpp>
 #include "TouchPanels.hpp"
 #include "TouchLayer.hpp"
+#include "TouchLayout.hpp"
 #include <eagler/presentation/SdlGameViewport.hpp>
 #include <imgui.h>
 #include <imgui_freetype.h>
@@ -131,8 +132,6 @@ void Geometry(SDL_Window* window){
     }
     if(state.game.responsiveDefaults&&!profile.value("custom",false)){
         const bool portrait=height>width;
-        // Anchor both columns after the gesture inset, so C moves with Bomb.
-        const float left=std::max(portrait?8.f:56.f,sx+6);
         const auto place=[&](Control c,float x,float y,float w,float h){
             auto& b=state.boxes[c];
             b.w=w;
@@ -140,16 +139,15 @@ void Geometry(SDL_Window* window){
             b.x=sx+offset(x-sx+w/2,w,sw);
             b.y=sy+offset(y-sy+h/2,h,sh);
         };
-        // Keep both 8-unit gaps when the bottom gesture inset lifts Bomb.
-        constexpr float actionsHeight=60+8+56+8+96;
-        const float top=std::clamp(portrait?height-244:height/2-96,
-            sy+6,std::max(sy+6,sy+sh-actionsHeight-6));
+        const float stick=width<=760?112:128,edge=width<=760?10:18;
+        place(Joystick,edge,height-edge-stick,stick,stick);
+        const auto& pad=state.boxes[Joystick];
+        const auto [left,top]=detail::DefaultActionOrigin(width,height,sx,sy,sw,sh,
+            state.controls.mode>=2,pad.x+pad.w,pad.y);
         place(Fire,left,top,64,60);
         place(Focus,left,top+68,136,56);
         place(Bomb,left,top+132,96,96);
         place(Function,left+104,top+132,64,64);
-        const float stick=width<=760?112:128,edge=width<=760?10:18;
-        place(Joystick,edge,height-edge-stick,stick,stick);
         place(Escape,12,12,44,44);place(Restart,width<=760?8:10,width<=760?58:60,width<=760?40:42,width<=760?40:42);
         place(Practice,width-(portrait?96:106),height/2-50,portrait?88:96,32);
     }
