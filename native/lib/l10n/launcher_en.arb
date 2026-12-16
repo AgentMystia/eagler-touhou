@@ -942,7 +942,7 @@
   "roomOnline": "Online",
   "roomSpectatorCount": "{count} spectators",
   "roomPrepareError": "Could not prepare the game. Check local game files.",
-  "roomWebRtcRequired": "This build supports two native players only. Both players need the native app, or use a build with WebRTC.",
+  "roomWebRtcRequired": "Use a build with WebRTC for this room. Without WebRTC, both players need native apps and the game must support native UDP.",
   "roomChatLatest": "Jump to latest message",
   "roomChatJoin": "Take a seat or spectate to chat",
   "roomChatSend": "Send message",

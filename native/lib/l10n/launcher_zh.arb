@@ -942,7 +942,7 @@
   "roomOnline": "在线",
   "roomSpectatorCount": "{count} 人旁观",
   "roomPrepareError": "无法准备游戏，请检查本地资源",
-  "roomWebRtcRequired": "此运行包仅支持双人原生联机。请双方使用原生客户端，或换用支持 WebRTC 的运行包。",
+  "roomWebRtcRequired": "此联机房间需要支持 WebRTC 的运行包。关闭 WebRTC 后，只有支持原生 UDP 的作品可供两名原生玩家联机。",
   "roomChatLatest": "跳到最新消息",
   "roomChatJoin": "加入座位或旁观后可发言",
   "roomChatSend": "发送消息",

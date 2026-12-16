@@ -200,6 +200,7 @@ class MultiplayerRules {
     required this.difficulties,
     this.selectInGame = false,
     this.challengeMode = false,
+    this.nativeUdp = false,
     this.timing,
   });
 
@@ -209,6 +210,7 @@ class MultiplayerRules {
       product: row['product'] as String,
       selectInGame: row['selectInGame'] == true,
       challengeMode: row['challengeMode'] == true,
+      nativeUdp: row['nativeUdp'] == true,
       timing:
           timing is Map<String, dynamic> && timing['manualDelayLimit'] is int
           ? (
@@ -232,6 +234,7 @@ class MultiplayerRules {
   final List<String> difficulties;
   final bool selectInGame;
   final bool challengeMode;
+  final bool nativeUdp;
   final RoomTimingPolicy? timing;
 }
 

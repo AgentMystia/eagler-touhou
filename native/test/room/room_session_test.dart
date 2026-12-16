@@ -125,7 +125,61 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   HttpOverrides.global = network;
 
+  Game catalogGame(String id) {
+    final rows = jsonDecode(File('assets/game_catalog.json').readAsStringSync()) as List;
+    return Game.fromJson(rows.singleWhere((row) => row['id'] == id));
+  }
+
+  test('a native pair cannot ready an RTC-only game with a UDP-only build', () async {
+    final game = catalogGame('th11');
+    final connection = _RoomConnection();
+    var reads = 0;
+    final room = RoomController(
+      relay: (
+        endpoint: Uri.parse('wss://relay.example/room'),
+        origin: Uri.https('example.com'),
+        member: 'member-test',
+        products: {game.multiplayerProduct: game},
+      ),
+      request: RoomRequest(game: game, code: '0104'),
+      repository: connection,
+      clientId: 'client-test',
+      readInput: (_, {required restrictMovement}) async {
+        reads++;
+        return (movementMode: 'joystick', touchEnabled: false);
+      },
+    );
+    addTearDown(() async {
+      room.dispose();
+      await connection.events.close();
+    });
+    room.start();
+    await Future<void>.delayed(Duration.zero);
+    connection.events.add({
+      'type': 'state',
+      'room': {
+        'playerCount': 2,
+        'phase': 'lobby',
+        'seats': [
+          {'clientId': 'client-test', 'nativeRuntime': true},
+          {'clientId': 'other-test', 'nativeRuntime': true},
+        ],
+      },
+    });
+    final generation = 'ab' * 32;
+    await room.prepareNativeGame((generation: generation, webRtc: false));
+    expect(reads, 0);
+    expect(connection.sent, isEmpty);
+    expect(room.notice, RoomProblem.webRtcRequired);
+    expect(room.chat.phrase('wait', 5), isTrue);
+    await room.prepareNativeGame((generation: generation, webRtc: true));
+    expect(room.notice, isNull);
+    expect(reads, 1);
+    expect(connection.sent.last['ready'], isTrue);
+  });
+
   test('UDP-only preparation follows seats, cancels stale readiness and keeps spectators', () async {
+    final game = catalogGame('th10');
     final connection = _RoomConnection();
     Completer<void>? input;
     final room = RoomController(
@@ -133,9 +187,9 @@ void main() {
         endpoint: Uri.parse('wss://relay.example/room'),
         origin: Uri.https('example.com'),
         member: 'member-test',
-        products: {_game.multiplayerProduct: _game},
+        products: {game.multiplayerProduct: game},
       ),
-      request: const RoomRequest(game: _game, code: '0104'),
+      request: RoomRequest(game: game, code: '0104'),
       repository: connection,
       clientId: 'client-test',
       readInput: (_, {required restrictMovement}) async {
