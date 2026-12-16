@@ -7,7 +7,9 @@ export interface NetplayDisplayContext {
 export interface NetplayQuality {
  peers: Map<number, RuntimePeerQuality>; confirmed: number | null; confirmedAt: number | null;
 }
-/** Main app2660–2719, exact diagnostic labels/rounding/quality meaning. */
+/** Legacy browser snapshot labels (Main app2660–2719), formatted on demand.
+ * PlayerControls reads playerStatus directly. Crash reports collect runtime
+ * state independently in common/browser/runtime-crash-reporter.js. */
 export function formatNetplayDiagnostics(net: RuntimeNetplaySnapshot, context: NetplayDisplayContext,
  quality: NetplayQuality, now: () => number,
  t: (key: string, params?: Record<string, string | number>) => string): Readonly<Record<string, string>> {
