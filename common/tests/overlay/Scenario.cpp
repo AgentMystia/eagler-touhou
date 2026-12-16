@@ -85,7 +85,7 @@ void frame(ImGuiContext* previous) {
     check(glGetError()==GL_NO_ERROR,"draw");
 }
 
-void finger(SDL_EventType type, SDL_FingerID id, float x, float y) {
+void finger(SDL_EventType type, SDL_FingerID id, float x, float y, touch::Pointer pointer=nullptr) {
     SDL_Event event{};
     event.type = type;
     event.tfinger.windowID = SDL_GetWindowID(window);
@@ -93,7 +93,7 @@ void finger(SDL_EventType type, SDL_FingerID id, float x, float y) {
     event.tfinger.fingerID = id;
     event.tfinger.x = x / 960.f;
     event.tfinger.y = y / 540.f;
-    touch::ProcessEvent(event,nullptr);
+    touch::ProcessEvent(event,pointer);
 }
 
 SDL_Event mouseEvent(SDL_EventType type, float x, float y) {
@@ -143,6 +143,20 @@ void exerciseSliderTiming(ImGuiContext* previous, int music, int effects) {
         check(endpoint < music && musicLevel == endpoint && effectsLevel == effects &&
               changes == before+1,"slider endpoint and single commit");
     }
+    // A device can report the final position only on release. Exercise both
+    // possible frame boundaries independently, including a drag without motion.
+    for (int mask = 0; mask < 4; ++mask) {
+        touch::SetVolumes(music,effects);
+        const int count = changes;
+        mouse(SDL_EVENT_MOUSE_BUTTON_DOWN,851);
+        if (mask & 1) draw();
+        if (mask != 0) mouse(SDL_EVENT_MOUSE_MOTION,840);
+        if (mask & 2) draw();
+        mouse(SDL_EVENT_MOUSE_BUTTON_UP,826);
+        for (int i=0;i<4;++i) draw();
+        check(musicLevel==endpoint && effectsLevel==effects && changes==count+1,
+              "slider release coordinate and single commit");
+    }
     const int before = changes;
     finger(SDL_EVENT_FINGER_DOWN,7,851,178);
     finger(SDL_EVENT_FINGER_MOTION,7,826,178);
@@ -168,6 +182,25 @@ void exerciseSliderTiming(ImGuiContext* previous, int music, int effects) {
     draw();
     check(changes == before+2 && musicLevel == music && effectsLevel == endpoint,
           "short click after cancellation");
+    const auto noGameInput = [](int,int,float,float){ check(false,"slider drag reached the game"); };
+    const auto controls = touch::Sample();
+    finger(SDL_EVENT_FINGER_DOWN,7,851,134,noGameInput);
+    finger(SDL_EVENT_FINGER_DOWN,8,826,178,noGameInput);
+    finger(SDL_EVENT_FINGER_MOTION,8,40,458,noGameInput);
+    finger(SDL_EVENT_FINGER_UP,8,40,458,noGameInput);
+    finger(SDL_EVENT_FINGER_UP,7,1100,134,noGameInput);
+    for (int i=0;i<4;++i) draw();
+    const auto after = touch::Sample();
+    check(changes==before+3 && musicLevel==100 && effectsLevel==endpoint,
+          "only the original slider clamps to the out-of-bounds release");
+    check(controls.joystickX==after.joystickX && controls.joystickY==after.joystickY &&
+          controls.fire==after.fire && controls.bomb==after.bomb,"panel contacts changed gameplay");
+    finger(SDL_EVENT_FINGER_DOWN,9,826,134,noGameInput);
+    draw();
+    finger(SDL_EVENT_FINGER_CANCELED,9,826,134,noGameInput);
+    for (int i=0;i<3;++i) draw();
+    check(changes==before+3 && musicLevel==100 && effectsLevel==endpoint,
+          "finger cancellation restores preview without a commit");
     touch::SetVolumes(music,effects);
 }
 #endif
