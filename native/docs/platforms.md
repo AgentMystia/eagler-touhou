@@ -2,7 +2,9 @@
 
 启动器共用 `lib/main.dart`、账号、导航与作品目录。当前游戏宿主覆盖 Windows、Linux 和 Android。其他平台仅列工程准备情况。
 
-桌面程序从启动器旁的 `native-runtime/<产品>/bin` 载入，联机包另核对房间版本。Android 从同一 App 的独立进程加载，默认包只含 th10。五库测试包包含 th08、th09、th10、th10mp、th11，构建结果与公开发布分开记录。[验收明细](../../docs/architecture/native-platforms-details.md)
+桌面程序从启动器旁的 `native-runtime/<产品>/bin` 载入，联机包另核对房间版本。Android 从同一 App 的独立进程加载。[运行库清单](../../common/android/assets/android-runtimes.json)默认只选 th10，完整构建可选 th08、th09、th10、th10mp、th11、th12、th15。th09 的单人和对战共用一库，th10 的单人和合作分库。[验收明细](../../docs/architecture/native-platforms-details.md)
+
+以下记录区分构建、启动器交接和游戏内验证。独立运行录像只覆盖该游戏宿主。测试包的内容和设备覆盖范围随构建而变，公开发布以发布页为准。
 
 桌面房间传输目标在安装时提供 `bin/native-room.json`，由运行包文件清单校验。`webRtc: false` 表示玩家只能加入两席原生 UDP 对局。启动器在准备、席位变动和开局时核对玩家，冲突时撤销准备并保留座位。观战独立走观战流。旧包未声明时由宿主协商并检查。变更构建开关后需重新安装和封包，同步更新启动器。不能根据作品编号或是否带有 WebRTC 动态库判断游戏传输能力。
 
@@ -10,14 +12,20 @@
 
 修改确定性逻辑、输入编码、握手或录像语义后，先移除目标的旧修订声明，用新基准实测。确认兼容再沿用旧修订，行为不兼容则追加新修订并保留旧映射。新增平台或更换传输实现时也要复验开局和确认帧。
 
-| 编号 | 平台 | 已配置 | 尚需验收 |
+| 编号 | 平台 | 工程与本地验证 | 尚需验收 |
 | --- | --- | --- | --- |
 | PLAT-01 | Windows | x64 本地包通过 Flutter 启动服务打开 th08、th09、th10、th11 单人窗口并正常返回。th09、th10mp 已验本机双人开局、发言及异常回房。 | 最新跨网实战和设备音频另验。[窗口验收](library.md#桌面窗口) |
 | PLAT-02 | macOS | 官方 Runner、macOS 12 起的工程配置、联网和用户选取文件读写权限、项目图标。会话使用本应用的系统钥匙串。 | 在 Mac 编译、登录恢复、文件选择、窗口按钮、输入法、签名与公证。 |
-| PLAT-03 | Linux | Debian 13 x64 发布版已验证启动、进入账号页、返回大厅和发现 th10-mp 运行库。 | 继续验证登录、文件选择、实际游戏启动、音频与回房，并在实体桌面复测。 |
+| PLAT-03 | Linux | Debian 13 x64 的 Flutter 发布版在 Xvfb 下冷启动，发现 th10-mp 运行库。账号页断网时可重试并返回大厅。 | 继续验证在线登录、文件选择、启动器进入游戏、音频与回房，并在实体桌面复测。 |
 | PLAT-04 | iOS | 官方 Runner 与 SceneDelegate、iOS 15 起的工程配置、钥匙串权限和 `touhouonline` 链接、项目图标。 | 在 Mac 编译，iPhone/iPad 的冷启动、返回手势、安全区、旋转、键盘和系统选择器。 |
-| PLAT-05 | Android 与 Chromebook | arm64、x64 五库测试包已验包。Android 11 已验证 th11 导入、进入一面、切后台恢复和退出。 | th11 帧时、最新包回归和 x64 设备待验。Chromebook 的 Linux 容器按 Linux 验收。 |
+| PLAT-05 | Android 与 Chromebook | arm64-v8a、x86_64 七库测试包通过签名、16 KiB 对齐与房间身份检查。Android 11 已验证 th11 导入、进入一面、切后台恢复和退出。 | 重新构建后复核两种 ABI，补齐实体设备帧时、手势、音频与联机验证。Chromebook 的 Linux 容器按 Linux 验收。 |
 | PLAT-06 | 鸿蒙 | 暂缓独立平台接入。 | 需要恢复此平台工作时，先核对 Flutter 发行版和所有原生插件。 |
+
+### 本地测试范围
+
+- **Windows x64**。th16 安装目录预置同名、同长度、同时间戳的错误文件后重新安装。入口和 19 个 DLL 的哈希均与干净安装一致。运行演示录像时，这 20 个模块都从安装目录加载。
+- **Linux x64**。Flutter 3.50.3 与 WPE 2.48.3 的离线测试覆盖两次冷启动。另从独立安装目录运行 th13 的 Lunatic 和 Extra 录像，两份终分匹配。该构建未在 Flutter 目录开放 th13。
+- **Android x86_64**。API 37 模拟器使用 16 KiB 页和 SwiftShader。七库测试包（SHA-256 前缀 `2bfc82cbe5`）中，th08、th10、th11、th12、th15 通过 Flutter 选取数据并进入一面，th09 复用已导入数据进入一面。后续测试包（`d68c971778`）复验 th11 和 th15，其中 th15 从中断存档恢复。上述测试未覆盖 th10mp 实际对局或 arm64-v8a 安装。
 
 macOS、Linux 与 iOS 目录来自 Flutter 3.50.1 官方模板，初次接入时只核对了工程配置与 Dart 回归。[添加桌面平台](https://docs.flutter.dev/platform-integration/desktop#add-desktop-support-to-an-existing-flutter-app)
 
