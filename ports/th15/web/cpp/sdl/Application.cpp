@@ -81,6 +81,9 @@ bool ApplicationState::draw_loading(bool signature){
  if(signature){loading_signature=loading_animations.create(1,0);if(!loading_signature)return fail(loading_animations.error);}
  loading_prayer=loading_animations.create(2,17,-1,0,{960,784,0});if(!loading_prayer)return fail(loading_animations.error);
  loading_startup=signature;loading_frames=0;loading_debt=0;
+ // Publish the first drawable ANM state before synchronous resource work.
+ // Only the startup panel gets subsequent ticks. No elapsed time has passed.
+ if(!loading_animations.update(false)||!loading_animations.update(true))return fail(loading_animations.error);
  return render_loading();
 }
 bool ApplicationState::render_loading(){

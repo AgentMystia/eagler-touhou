@@ -182,6 +182,8 @@ bool GameBattle::next_stage(GameResources& source,u32 number){
 }
 bool GameBattle::activate_stage(){
     bullets.reset();animations.retire_resource(resources.core.bullet);
+    // Apply the incoming snapshot before start_stage rebuilds the player's options.
+    if(replaying)economy.power=std::min(replay_entry.power,economy.max_power);
 #ifdef TH11_MULTIPLAYER
     if(mp_enabled){if(!mp_stage_reset())return false;}
     else

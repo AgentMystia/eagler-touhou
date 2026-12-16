@@ -50,7 +50,7 @@ test('th12 platform tables are publishable while unrelated binary files stay for
   assert.throws(() => runtimeFileNames('th17', {...th17, 'native-tables.bin': {}}), /forbidden directory Runtime file/);
 });
 
-test("runtime release", async () => {
+test("runtime release", async ({onTestFinished}) => {
 /** L2 artifact contract. Builds a synthetic all-products Runtime Release and
  * proves exact-file-set, hash, path and original-resource leak rejection.
  * Does not prove any Runtime executes in a browser. */
@@ -62,6 +62,7 @@ test("runtime release", async () => {
 
 
 const root = await mkdtemp(join(tmpdir(), "eagler-runtime-release-"));
+onTestFinished(() => rm(root, {recursive: true, force: true}));
 const manifest = await writeSyntheticRuntimeRelease(root);
 await verifyRuntimeRelease(root);
 assert.deepEqual(manifest.games.th09.multiplayerRuntime, manifest.games.th09.runtime);

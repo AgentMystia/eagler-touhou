@@ -123,7 +123,6 @@ bool GameSession::start_stage(GameResources& source, u32 stage) {
     battle->replaying=state.replay;battle->demo=state.demo;battle->replay_entry=entry;
 #ifdef TH_ENABLE_THPRAC
     battle->practice=practice.enabled?&practice:nullptr;
-    battle->practice_replay_has_stage5=state.replay&&playback.stage(5);
     battle->enemy_commands.stage_section=resources.stage->practice_stage_section;
 #endif
     battle->completion.mode.control_mode=state.replay||state.demo;
@@ -139,6 +138,10 @@ bool GameSession::start_stage(GameResources& source, u32 stage) {
         battle.reset();
         return false;
     }
+    // Only a direct replay entry skips the stage 5 transition. A continuous
+    // replay creates its next Stage in GameBattle::next_stage instead.
+    if(state.replay&&stage==6&&playback.stage(5)&&practice.fix_stage6_replay)
+        battle->stage->align_replay_camera=true;
     constexpr i32 minimum[]={2500000,5000000,10000000,20000000,20000000};
     battle->player->state.minimum_point_value=minimum[state.difficulty];
     battle->player_input.replay=state.replay;
@@ -294,7 +297,11 @@ bool GameSession::update(const GameSessionInput& input) {
             if(state.replay){
                 if(!playback.stage(next)){state.phase=GameSessionPhase::finished;return true;}
                 battle->replay_entry.read(playback.header(next));
+                // The outgoing stream still accepts bombs during the result screen.
+                // record_stage_entry samples power only after those inputs finish.
+                const auto outgoing_power=economy.power;
                 battle->replay_entry.restore(economy,animations.script_rng,false);
+                economy.power=outgoing_power;
                 battle->hud.score.continues=battle->replay_entry.continues;
             }
             if(!source||!battle->next_stage(*source,next)){error="stage transition failed: "+battle->error;return false;}

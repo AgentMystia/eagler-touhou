@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:touhouonline/core/platform/native_room_port.dart';
 import 'package:touhouonline/core/storage/key_value_store.dart';
 import 'package:touhouonline/features/lobby/domain/lobby_models.dart';
 import 'package:touhouonline/features/lobby/presentation/lobby_directory.dart';
@@ -124,20 +125,77 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   HttpOverrides.global = network;
 
-  test('UDP-only preparation follows seats, cancels stale readiness and keeps spectators', () async {
+  Game catalogGame(String id) {
+    final rows = jsonDecode(File('assets/game_catalog.json').readAsStringSync()) as List;
+    return Game.fromJson(rows.singleWhere((row) => row['id'] == id));
+  }
+
+  test('a native pair cannot ready an RTC-only game with a UDP-only build', () async {
+    final game = catalogGame('th11');
     final connection = _RoomConnection();
+    var reads = 0;
     final room = RoomController(
       relay: (
         endpoint: Uri.parse('wss://relay.example/room'),
         origin: Uri.https('example.com'),
         member: 'member-test',
-        products: {_game.multiplayerProduct: _game},
+        products: {game.multiplayerProduct: game},
       ),
-      request: const RoomRequest(game: _game, code: '0104'),
+      request: RoomRequest(game: game, code: '0104'),
       repository: connection,
       clientId: 'client-test',
-      readInput: (_, {required restrictMovement}) async =>
-          (movementMode: 'joystick', touchEnabled: false),
+      readInput: (_, {required restrictMovement}) async {
+        reads++;
+        return (movementMode: 'joystick', touchEnabled: false);
+      },
+    );
+    addTearDown(() async {
+      room.dispose();
+      await connection.events.close();
+    });
+    room.start();
+    await Future<void>.delayed(Duration.zero);
+    connection.events.add({
+      'type': 'state',
+      'room': {
+        'playerCount': 2,
+        'phase': 'lobby',
+        'seats': [
+          {'clientId': 'client-test', 'nativeRuntime': true},
+          {'clientId': 'other-test', 'nativeRuntime': true},
+        ],
+      },
+    });
+    final generation = 'ab' * 32;
+    await room.prepareNativeGame((generation: generation, webRtc: false));
+    expect(reads, 0);
+    expect(connection.sent, isEmpty);
+    expect(room.notice, RoomProblem.webRtcRequired);
+    expect(room.chat.phrase('wait', 5), isTrue);
+    await room.prepareNativeGame((generation: generation, webRtc: true));
+    expect(room.notice, isNull);
+    expect(reads, 1);
+    expect(connection.sent.last['ready'], isTrue);
+  });
+
+  test('UDP-only preparation follows seats, cancels stale readiness and keeps spectators', () async {
+    final game = catalogGame('th10');
+    final connection = _RoomConnection();
+    Completer<void>? input;
+    final room = RoomController(
+      relay: (
+        endpoint: Uri.parse('wss://relay.example/room'),
+        origin: Uri.https('example.com'),
+        member: 'member-test',
+        products: {game.multiplayerProduct: game},
+      ),
+      request: RoomRequest(game: game, code: '0104'),
+      repository: connection,
+      clientId: 'client-test',
+      readInput: (_, {required restrictMovement}) async {
+        await input?.future;
+        return (movementMode: 'joystick', touchEnabled: false);
+      },
     );
     addTearDown(() async {
       room.dispose();
@@ -185,6 +243,23 @@ void main() {
     expect(connection.sent, isEmpty);
     update(peerNative: true);
     expect(room.notice, isNull);
+    input = Completer<void>();
+    final preparing = room.prepareNativeGame(build);
+    update();
+    input.complete();
+    await preparing;
+    expect(connection.sent, isEmpty);
+    expect(room.notice, RoomProblem.webRtcRequired);
+    expect(room.chat.phrase('wait', 5), isTrue);
+    expect(connection.sent.single, {
+      'type': 'quick-chat',
+      'phrase': 'wait',
+      'serial': 5,
+    });
+    expect(room.localSeat, 0);
+    expect(room.notice, RoomProblem.webRtcRequired);
+    update(peerNative: true);
+    expect(room.notice, isNull);
     await room.prepareNativeGame(build);
     expect(connection.sent.last['ready'], isTrue);
     update(peerNative: true, ready: true);
@@ -205,6 +280,11 @@ void main() {
     update(watch: true, start: true);
     expect(room.nativeGameStart(generation)?['spectator'], true);
     update();
+    connection.sent.clear();
+    await room.prepareNativeGame((generation: generation, webRtc: null));
+    expect(connection.sent.last['ready'], true);
+    expect(room.notice, isNull);
+    connection.sent.clear();
     await room.prepareNativeGame((generation: generation, webRtc: true));
     expect(connection.sent.last['ready'], true);
     expect(room.notice, isNull);
@@ -397,6 +477,101 @@ void main() {
     expect(recovered.sent.where((row) => row['type'] == 'run-returned'), [
       {'type': 'run-returned', 'serial': 5},
     ]);
+  });
+
+  Future<void> consecutiveHandoffs({required bool lateClose}) async {
+    final first = _RoomConnection();
+    final returned = _RoomConnection();
+    final room = RoomController(
+      relay: (
+        endpoint: Uri.parse('wss://relay.example/room'),
+        origin: Uri.https('example.com'),
+        member: 'member-test',
+        products: {_game.multiplayerProduct: _game},
+      ),
+      request: const RoomRequest(game: _game, code: '0104'),
+      repository: first,
+      clientId: 'client-test',
+      identityTicket: (_) async => null,
+      readInput: (_, {required restrictMovement}) async =>
+          (movementMode: 'joystick', touchEnabled: false),
+    );
+    addTearDown(() async {
+      room.dispose();
+      await first.events.close();
+      await returned.events.close();
+    });
+    Map<String, dynamic> state(int serial) => {
+      'type': 'state',
+      'roomHandoff': 1,
+      'roomDirectory': {'runReturn': true},
+      'room': {
+        'phase': 'running',
+        'startSerial': serial,
+        'playerCount': 2,
+        'seats': [
+          {'clientId': 'client-test'},
+          {'clientId': 'other-test'},
+        ],
+      },
+    };
+    void game(Map<String, Object> frame) =>
+        NativeRoomPort.receiveFrame(jsonEncode(frame));
+    room.start();
+    await Future<void>.delayed(Duration.zero);
+    for (final (serial, lobby) in [(5, first), (6, returned)]) {
+      lobby.events.add(state(serial));
+      room.bindNativeGame(serial);
+      game({'type': 'room-game-ready', 'serial': serial});
+      expect(lobby.sent.last['type'], 'prepare-room-handoff');
+      if (!lateClose || lobby == returned) {
+        lobby.closeCode = 4008;
+        lobby.closeReason = 'room handed off';
+        await lobby.events.close();
+      }
+      expect(room.connected, isTrue, reason: 'handoff of run $serial');
+      game({
+        'type': 'room-handoff-result',
+        'ok': true,
+        'owner': 'game',
+        'serial': serial,
+      });
+      if (serial == 6) break;
+      first.successor = returned;
+      game({
+        'type': 'room-handoff-ready',
+        'owner': 'lobby',
+        'serial': serial,
+        'ticket': 'a' * 43,
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(returned.sent.single['type'], 'complete-room-handoff');
+      returned.events.add(state(serial));
+      returned.events.add({
+        'type': 'room-handoff-result',
+        'ok': true,
+        'owner': 'lobby',
+        'serial': serial,
+      });
+      if (lateClose) {
+        first.events.add(state(serial - 1));
+        first.events.addError(StateError('retired lobby connection'));
+        await first.events.close();
+        expect(room.snapshot?.serial, serial);
+        expect(room.connected, isTrue);
+      }
+      room.unbindNativeGame(serial, returned: true);
+      expect(returned.sent.last['type'], 'run-returned');
+      expect(room.localSeat, 0);
+    }
+  }
+
+  test('returned lobby hands off the next run without reconnecting', () async {
+    await consecutiveHandoffs(lateClose: false);
+  });
+
+  test('retired lobby cannot overwrite or interrupt a handback', () async {
+    await consecutiveHandoffs(lateClose: true);
   });
 
   test('room snapshot validates capacity and preserves observer data', () {

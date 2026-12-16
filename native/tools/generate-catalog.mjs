@@ -85,6 +85,7 @@ const games=available.filter(id=>!isMultiplayerProductId(id)).map(id=>{
     ...(mp && { multiplayerRules: { product:mp, playerCounts:game.multiplayer.playerCounts,
       difficulties:game.multiplayer.difficulties, selectInGame:game.multiplayer.inGameSelection===true,
       challengeMode:game.multiplayer.gameplay==='cooperative'&&game.multiplayer.challengeMode!==false,
+      ...(game.multiplayer.nativeUdp === true && {nativeUdp: true}),
       ...(timing && {timing}) } }),
     data,
     ...(game.package.maxImportBytes && {packageMaxBytes:game.package.maxImportBytes}),

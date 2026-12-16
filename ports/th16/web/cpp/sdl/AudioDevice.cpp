@@ -29,6 +29,8 @@
 #pragma clang diagnostic pop
 
 #include "AudioDevice.hpp"
+#include "../game/Utf8Path.hpp"
+#include <eagler/audio/DirectSoundGain.hpp>
 #include <eagler/audio/MusicFile.hpp>
 #if TH_ENABLE_THPRAC
 #include "BgmPitch.hpp"
@@ -61,8 +63,8 @@ namespace {
 constexpr u32 kMixRate = 44100;
 constexpr u32 kMixChannels = 2;
 
-// DirectSound 百分之一 dB → 线性增益
-float amplitude(i32 hundredths_db) { return std::pow(10.0f, float(hundredths_db) / 2000.0f); }
+// BGM 与 SE 曲线均以 DSBVOLUME_MIN (-10000) 表示静音。
+float amplitude(i32 hundredths_db) { return eagler::audio::DirectSoundGain(hundredths_db); }
 
 // DirectSound 声像（-10000..10000，衰减一侧）→ miniaudio balance（-1..1）
 float balance(i32 pan) {
@@ -480,7 +482,7 @@ struct AudioDevice::Impl {
         track->rate = entry.sample_rate;
         track->frames = entry.size / std::max<u32>(1, entry.block_align);
         track->samples.resize(entry.size / sizeof(i16));
-        if (FILE* file = std::fopen(path.c_str(), "rb")) {
+        if (FILE* file = open_binary_input(path.c_str())) {
             const bool positioned = std::fseek(file, long(entry.offset), SEEK_SET) == 0;
             const size_t got = positioned ? std::fread(track->samples.data(), sizeof(i16), track->samples.size(), file) : 0;
             std::fclose(file);
@@ -650,7 +652,7 @@ void AudioDevice::open_stream(const BgmEntry& entry) {
             }
         }
 #else
-        if (FILE* f = std::fopen(thbgm_path.c_str(), "rb")) {
+        if (FILE* f = open_binary_input(thbgm_path.c_str())) {
             ma_data_source_config cfg = ma_data_source_config_init();
             cfg.vtable = &kPcmFileVtable;
             if (ma_data_source_init(&cfg, &next->pcm.base) == MA_SUCCESS) {
@@ -680,7 +682,7 @@ void AudioDevice::open_stream(const BgmEntry& entry) {
         }
         ma_decoder_config cfg = ma_decoder_config_init(ma_format_s16, entry.channels, entry.sample_rate);
 #if defined(TH16_DEVICE_AUDIO)
-        if (FILE* file = std::fopen(path.c_str(), "rb")) {
+        if (FILE* file = open_binary_input(path.c_str())) {
             std::fseek(file, 0, SEEK_END);
             const long size = std::ftell(file);
             std::fseek(file, 0, SEEK_SET);

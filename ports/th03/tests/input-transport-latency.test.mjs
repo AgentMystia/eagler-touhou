@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 const transports = await Promise.all(['th01', 'th02', 'th03', 'th04'].map(async game =>
-  [game, (await import(`../../${game}/web/netplay/input-transport.js`)).InputTransport]));
+  [game, (await import(game === 'th02' ? '../../../common/browser/input-transport.mjs' : `../../${game}/web/netplay/input-transport.js`)).InputTransport]));
 
 function setup(InputTransport, OtherTransport=InputTransport) {
   let now = 0;
@@ -135,8 +135,13 @@ test('th03 still delivers fast input while a reliable proof is delayed', () => {
   } finally {f.close();}
 });
 
-test('th03 reliable repair and control order stay compatible with the unchanged pc98-input/1 transport', () => {
-  const byGame=Object.fromEntries(transports),f=setup(byGame.th03,byGame.th02);
+test('th03 rejects the packed pc98-input/3 wire used by th02', () => {
+  const byGame=Object.fromEntries(transports);
+  assert.throws(()=>setup(byGame.th03,byGame.th02),/version differs/);
+});
+
+for (const legacy of ['th01','th04']) test(`th03 reliable repair and control order stay compatible with ${legacy} pc98-input/1`, () => {
+  const byGame=Object.fromEntries(transports),f=setup(byGame.th03,byGame[legacy]);
   try {
     for(const seat of [0,1]){
       f.peers[seat].send(JSON.stringify({type:'frame',frame:0,input:seat}));

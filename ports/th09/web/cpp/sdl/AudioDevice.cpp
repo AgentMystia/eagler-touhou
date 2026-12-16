@@ -60,6 +60,11 @@ struct AudioDevice::Impl {
         std::vector<u8> music_bytes;
 #endif
         void set_level(float value){ma_sound_set_volume(&sound,value);}
+        void set_effect_volume(i32 db){
+            const float gain=volume(db);
+            web_sfx::volume(&sound,gain);
+            set_level(gain);
+        }
         void detach(){if(attached){ma_sound_uninit(&sound);attached=false;}}
         ~Voice(){web_sfx::erase(&sound);detach();if(decoded)ma_decoder_uninit(&decoder);}
     };
@@ -69,6 +74,7 @@ struct AudioDevice::Impl {
     bool refill=true;
 #endif
     std::array<std::unique_ptr<Voice>,54> sounds;std::array<std::vector<u8>,39> samples;std::unique_ptr<Voice> music;
+    i32 applied_effects_volume=100;
     std::vector<u8> formats;i32 track=-1,fade=0,fade_total=0;mutable u32 stats[8]{};
     u32 pcmChunks=0,pcmFrames=0,pcmError=0;
 #ifndef __EMSCRIPTEN__
@@ -235,6 +241,13 @@ void AudioDevice::refresh_volume(){
     auto& a=*impl;
     const MixerLock lock(a.stream);
     if(a.music)a.music->set_level(music_enabled?volume(SoundEffects::adjusted_volume(a.fade?a.fade*5000/a.fade_total-5000:0,music_volume,true)):0.f);
+    // Live volume edits must reach held effects without replaying sound_restart.
+    if(a.applied_effects_volume!=effects.master_volume){
+        a.applied_effects_volume=effects.master_volume;
+        for(size_t i=0;i<a.sounds.size();++i)if(auto& voice=a.sounds[i]){
+            voice->set_effect_volume(SoundEffects::adjusted_volume(sound_definitions[i].volume,effects.master_volume));
+        }
+    }
 }
 void AudioDevice::update(){TH09_PERF_SCOPE(update_cost,AudioUpdate);auto& a=*impl;const MixerLock lock(a.stream);effects.process();if(a.music&&a.fade&&!a.music_paused){--a.fade;if(!a.fade)ma_sound_stop(&a.music->sound);}refresh_volume();}
 void AudioDevice::pump(){
@@ -270,7 +283,7 @@ void AudioDevice::suspend(bool paused){
 void AudioDevice::sound_stop(u32 n){const MixerLock lock(impl->stream);if(auto* v=impl->voice(n)){web_sfx::stop(&v->sound);ma_sound_stop(&v->sound);}}
 void AudioDevice::sound_position(u32 n,u32 frame){const MixerLock lock(impl->stream);if(auto* v=impl->voice(n)){web_sfx::seek(&v->sound,frame,44100);ma_sound_seek_to_pcm_frame(&v->sound,frame);}}
 void AudioDevice::sound_pan(u32 n,i32 value){const MixerLock lock(impl->stream);if(auto* v=impl->voice(n)){const float pan=value>=0?1.f-std::pow(10.f,-float(value)/2000.f):std::pow(10.f,float(value)/2000.f)-1.f;web_sfx::pan(&v->sound,pan);ma_sound_set_pan_mode(&v->sound,ma_pan_mode_balance);ma_sound_set_pan(&v->sound,pan);}}
-void AudioDevice::sound_volume(u32 n,i32 value){const MixerLock lock(impl->stream);if(auto* v=impl->voice(n)){web_sfx::volume(&v->sound,volume(value));v->set_level(volume(value));}}
+void AudioDevice::sound_volume(u32 n,i32 value){const MixerLock lock(impl->stream);if(auto* v=impl->voice(n))v->set_effect_volume(value);}
 void AudioDevice::sound_play(u32 n){const MixerLock lock(impl->stream);if(auto* v=impl->voice(n))if(!web_sfx::play(&v->sound))ma_sound_start(&v->sound);}
 void AudioDevice::sound_restart(u32 n,i32 pan,i32 gain){
 #ifdef __EMSCRIPTEN__

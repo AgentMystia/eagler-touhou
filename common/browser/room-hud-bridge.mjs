@@ -5,6 +5,8 @@ export function createRoomHudBridge({module, versus = false, onReturn, clearKeys
   let active = false, expanded = false, editor = null;
   let release, chat, roomSocket, round, nextSample = 0;
   const samples = new Map();
+  const lastPublished = new Map();
+  let poll = 0;
   const encode = new TextEncoder();
   const buffer = module._eagler_room_hud_buffer();
 
@@ -80,11 +82,14 @@ export function createRoomHudBridge({module, versus = false, onReturn, clearKeys
   }
 
   function updateLink(transport, seat, peer, summary) {
-    const loss = peer?.adaptive?.activeProbeLossPermille?.() ?? -1;
     let route = transport.route === 'relay' ? 'relay' : 'rtc';
     let rtt = -1, variation = -1;
-    if (transport.disconnected || transport.isRecovering?.()) route = '重连中';
-    else if (summary) {
+    const recovering = transport.disconnected || transport.isRecovering?.();
+    const loss = recovering || transport.route !== 'rtc' ? -1 : peer?.adaptive?.activeProbeLossPermille?.() ?? -1;
+    if (recovering) {
+      route = '重连中';
+      samples.delete(seat);
+    } else if (summary) {
       route = summary.nat4 ? 'nat4' : summary.path === 'turn' &&
         peer.adaptive?.activeRelayMode() === 'swarm' ? 'Swarm' : summary.path;
       let history = samples.get(seat);
@@ -108,12 +113,17 @@ export function createRoomHudBridge({module, versus = false, onReturn, clearKeys
     module._eagler_room_hud_peer(seat,buffer,bytes.length,rtt,variation,loss);
   }
 
-  async function sampleLink(socket, transport, seat) {
+  async function sampleLink(socket, transport, seat, sequence) {
     const peer = transport.peers.get(seat), pc = peer?.pc;
-    const summary = transport.route === 'rtc' && pc
+    const route = transport.route;
+    const summary = route === 'rtc' && pc
       ? await transport.selectedCandidateSummary(pc,true).catch(() => null) : null;
+    // getStats can outlive a poll. A slow link may still publish until a
+    // newer result for that same seat has actually reached the HUD.
     if (socket !== roomSocket || !active || transport !== globalThis.__eaglerPeerTransport ||
-        transport.closed || transport.peers.get(seat)?.pc !== pc) return;
+        transport.closed || transport.route !== route || transport.peers.get(seat) !== peer ||
+        peer?.pc !== pc || sequence <= (lastPublished.get(seat) ?? 0)) return;
+    lastPublished.set(seat,sequence);
     updateLink(transport, seat, peer, summary);
   }
 
@@ -125,6 +135,7 @@ export function createRoomHudBridge({module, versus = false, onReturn, clearKeys
     chat.dispose();
     chat = null;
     samples.clear();
+    lastPublished.clear();
     nextSample = 0;
     module._eagler_room_hud_close();
     delete module.sendRoomHudChat;
@@ -204,8 +215,9 @@ export function createRoomHudBridge({module, versus = false, onReturn, clearKeys
       const transport = globalThis.__eaglerPeerTransport;
       if (transport && !transport.closed && performance.now() >= nextSample) {
         nextSample = performance.now() + 1000;
+        ++poll;
         for (let i = 0; i < transport.playerCount; i++)
-          if (i !== transport.localPlayer) void sampleLink(roomSocket,transport,i);
+          if (i !== transport.localPlayer) void sampleLink(roomSocket,transport,i,poll);
       }
       const input = module._eagler_room_hud_input();
       if (input && !expanded) clearKeys();

@@ -8,22 +8,45 @@ import {dirname, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {build} from 'esbuild';
 const project = fileURLToPath(new URL('../../', import.meta.url));
-let work, bindPlayerLayoutUpdates;
+let work, bindPlayerLayoutUpdates, applySavedPlayerTouchLayout;
 before(async () => {
   await mkdir(resolve(project, '.cache'), {recursive: true});
   work = await mkdtemp(resolve(project, '.cache/react-main-player-layout-'));
   const outfile = resolve(work, 'layout.mjs');
   await build({absWorkingDir: project, stdin: {resolveDir: project, loader: 'ts',
-    contents: "export {bindPlayerLayoutUpdates} from './app/services/player-input.ts';"}, outfile,
+    contents: "export {bindPlayerLayoutUpdates, applySavedPlayerTouchLayout} from './app/services/player-input.ts';"}, outfile,
     bundle: true, platform: 'node', format: 'esm', logLevel: 'silent',
     plugins: [{name: 'main-authored-mts', setup(context) {context.onResolve({filter: /^\.\.?\/.*\.mjs$/}, args => {
       const source = resolve(dirname(args.importer), args.path), authored = source.slice(0, -4) + '.mts';
       return source.replaceAll('\\', '/').startsWith(resolve(project, 'src').replaceAll('\\', '/') + '/') && existsSync(authored) ? {path: authored} : undefined;
     });}}],
   });
-  ({bindPlayerLayoutUpdates} = await import(pathToFileURL(outfile).href));
+  ({bindPlayerLayoutUpdates, applySavedPlayerTouchLayout} = await import(pathToFileURL(outfile).href));
 });
 after(async () => {if (work) await rm(work, {recursive: true, force: true});});
+
+test('fullscreen exit can refresh the player after some or all touch buttons unmount', () => {
+  const props = new Map(), classes = new Set();
+  const fire = {offsetWidth: 30, offsetHeight: 30, style: {
+    setProperty(key, value) {props.set(key, value);}, removeProperty(key) {props.delete(key);},
+  }};
+  const player = {
+    classList: {add(name) {classes.add(name);}, remove(name) {classes.delete(name);}},
+    getBoundingClientRect: () => ({left: 0, top: 0, width: 640, height: 480}),
+    querySelector: selector => selector === '#touchFire' ? fire : null,
+  };
+  const item = {x: 0.5, y: 0.25, scale: 1};
+  const profile = {controls: {focus: item, fire: item}};
+  applySavedPlayerTouchLayout(player, player, profile);
+  assert.equal(props.get('--touch-layout-x'), '320px');
+  assert.equal(props.get('--touch-layout-y'), '120px');
+  applySavedPlayerTouchLayout(player, player, null);
+  assert.equal(props.size, 0);
+  player.querySelector = () => null;
+  applySavedPlayerTouchLayout(player, player, profile);
+  applySavedPlayerTouchLayout(player, player, null);
+  assert.equal(classes.size, 0);
+});
 
 function fixture({optional = true, fail = false} = {}) {
   const window = new EventTarget(), viewport = new EventTarget(), orientation = new EventTarget();

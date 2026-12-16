@@ -35,7 +35,12 @@ void TouchPanels::Cancel(){
 void TouchPanels::Pointer(int type,int id,float x,float y){
     if(type==0){if(owner)return;owner=id;}
     if(owner!=id)return;
-    events.push_back({{x,y},type!=2});
+    // Some devices report the last movement only on release. Let ImGui
+    // sample that position while held before it commits the slider.
+    if(type==2 && (x!=lastPoint.x || y!=lastPoint.y))
+        events.push_back({{x,y},true});
+    lastPoint={x,y};
+    events.push_back({lastPoint,type!=2});
     if(type==2)owner=0;
 }
 void TouchPanels::Settings(){

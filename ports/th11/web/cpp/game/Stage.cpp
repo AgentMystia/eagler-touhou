@@ -4,14 +4,12 @@
 #include <cmath>
 namespace th11 {
 void Stage::stage_camera_position_interpolated(){
-#ifdef TH_ENABLE_THPRAC
-    // THPrac 404663, immediately after STD opcode 3. The portable battle
-    // increments frame at the end of its tick; native priority-10 control
-    // increments before priority-12 STD, hence native current = frame + 1.
-    if(!practice_replay_has_stage5||state.stage_number!=6||state.script_timer.current||!practice_game_frame)return;
-    const i32 offset=wrapping_add(i32(*practice_game_frame),-1);
-    if(offset){state.script_timer.current=offset;state.script_timer.fractional=float(offset);state.position_interpolation.timer.current=offset;state.position_interpolation.timer.fractional=float(offset);}
-#endif
+    // STD opcode 3 (404663) runs on game frame 0 on direct entry but frame
+    // 1 after the stage 5 transition. Hold both clocks back for one tick.
+    if(!align_replay_camera||state.stage_number!=6||state.script_timer.current)return;
+    align_replay_camera=false;
+    state.script_timer.current=state.position_interpolation.timer.current=-1;
+    state.script_timer.fractional=state.position_interpolation.timer.fractional=-1.f;
 }
 Stage::~Stage(){for(auto& vm:object_animations)manager.release_geometry(vm);for(auto& vm:state.script_animations)manager.release_geometry(vm);for(auto& vm:state.effect_animations)manager.release_geometry(vm);}
 bool Stage::initialize(const StageResource& file,i32 number,const SceneCamera& camera,bool start){

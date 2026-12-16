@@ -41,7 +41,7 @@ export function touchLayoutSuffix(game: string) {
 export function createTouchLayoutModel({storage}: {storage: TouchLayoutStorage | null}): TouchLayoutModel {
   const listeners = new Set<() => void>();
   // TH01 and fighting controls keep their own touch layout.
-  let scope = '';
+  let scope = '', selectedScope = '';
   const sessionLayouts = new Map<string, TouchLayout | null>();
   const scopedKey = (key: string) => key + scope;
   const layoutStorage: TouchLayoutStorage | null = storage && {
@@ -95,17 +95,22 @@ export function createTouchLayoutModel({storage}: {storage: TouchLayoutStorage |
     if (!editing || !draft?.profiles[orientation]) throw new Error('touch.draftUnavailable');
     return draft.profiles[orientation]!;
   }
+  // A late Host response can select another game behind the open editor.
+  // Keep saves bound to the profile that owns the draft until the editor closes.
+  function applySelectedScope() {
+    sessionLayouts.set(scope, cloneTouchLayout(saved));
+    scope = selectedScope;
+    saved = sessionLayouts.has(scope) ? cloneTouchLayout(sessionLayouts.get(scope) ?? null) : loadTouchLayoutFromStorage(layoutStorage);
+  }
   publish();
   return Object.freeze({
     subscribe(listener: () => void) {listeners.add(listener); return () => {listeners.delete(listener);};},
     getSnapshot: () => snapshot,
     hydrate() {if (editing) return; saved = loadTouchLayoutFromStorage(layoutStorage); windowPositions.reload(); publish();},
     setGame(game: string, suffix = '') {
-      const next = touchLayoutSuffix(game) + suffix;
-      if (scope === next) return;
-      sessionLayouts.set(scope, cloneTouchLayout(saved));
-      scope = next; editing = false; draft = null; lastSave = null; automaticDefaults.clear();
-      saved = sessionLayouts.has(scope) ? cloneTouchLayout(sessionLayouts.get(scope) ?? null) : loadTouchLayoutFromStorage(layoutStorage);
+      selectedScope = touchLayoutSuffix(game) + suffix;
+      if (editing || scope === selectedScope) return;
+      applySelectedScope();
       publish();
     },
     begin(next: TouchLayoutOrientation, defaults: TouchLayoutProfile, visible: readonly TouchLayoutControlName[]) {
@@ -143,7 +148,11 @@ export function createTouchLayoutModel({storage}: {storage: TouchLayoutStorage |
       // A blocked durable write still commits the session's usable layout.
       saved = lastSave.value; draft = cloneTouchLayout(saved) ?? emptyTouchLayout(); automaticDefaults.clear(); publish(); return lastSave;
     },
-    discard() {editing = false; draft = null; lastSave = null; automaticDefaults.clear(); publish();},
+    discard() {
+      editing = false; draft = null; lastSave = null; automaticDefaults.clear();
+      if (scope !== selectedScope) applySelectedScope();
+      publish();
+    },
     windowPositions,
   });
 }

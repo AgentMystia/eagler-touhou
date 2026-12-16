@@ -1,5 +1,6 @@
 #include <eagler/netplay/NativeUdpTransport.hpp>
 
+#include <array>
 #include <cassert>
 #include <enet/enet.h>
 #include <chrono>
@@ -67,7 +68,7 @@ static void silentRendezvous()
     Netplay::NativeUdpPunchConfig config{address, "123456", "127.0.0.1:1", {}, "A"};
     NativeUdpTransport direct(true, config, "mock", 123);
     config.swarm = grant;
-    NativeUdpTransport fallback(true, config, "mock", 123);
+    NativeUdpTransport fallback(false, config, "mock", 0);
     assert(!fallback.UsesSwarm() && !direct.Failed());
     const auto deadline = std::chrono::steady_clock::now() + 8s;
     while ((!direct.Failed() || !fallback.UsesSwarm()) && std::chrono::steady_clock::now() < deadline) {
@@ -80,8 +81,52 @@ static void silentRendezvous()
     // An invalid grant must not publish a partly initialized relay or block a retry.
     direct.FallBackToSwarm({address, 14, "invalid"});
     assert(direct.Failed() && !direct.UsesSwarm());
-    direct.FallBackToSwarm(grant);
+    direct.FallBackToSwarm({address, 15, address});
     assert(!direct.Failed() && direct.UsesSwarm() && !direct.IsOpen());
+
+    // A selected route is not a working route. Give both allocations the same
+    // public address so this local relay can forward data frames unchanged.
+    assert(enet_socket_set_option(sink, ENET_SOCKOPT_NONBLOCK, 1) == 0);
+    std::array<ENetAddress, 2> clients{};
+    const auto forward = [&] {
+        std::array<std::uint8_t, 2048> bytes{};
+        ENetBuffer packet{};
+        packet.data = bytes.data();
+        packet.dataLength = bytes.size();
+        ENetAddress from{};
+        const int n = enet_socket_receive(sink, &from, &packet, 1);
+        if (n < 4 || bytes[1] != 0x27) return; // Ignore earlier punch attempts.
+        packet.dataLength = n;
+        if (bytes[0] == 0x10 && n == 8) {
+            assert(bytes[4] == 14 || bytes[4] == 15);
+            auto &client = clients[bytes[4] - 14];
+            assert(!client.port || client.port == from.port);
+            client = from;
+            assert(enet_socket_send(sink, &from, &packet, 1) == n);
+        } else if (bytes[0] == 0x12 && clients[0].port && clients[1].port) {
+            const unsigned sender = from.port == clients[0].port ? 0 : 1;
+            assert(from.port == clients[sender].port);
+            assert(enet_socket_send(sink, &clients[1 - sender], &packet, 1) == n);
+        }
+    };
+    assert(pumpUntil(direct, fallback, [&] {
+        forward();
+        return direct.IsOpen() && fallback.IsOpen();
+    }));
+    assert(fallback.Run() == 123);
+    // Late duplicate grants must not replace the established sockets.
+    direct.FallBackToSwarm({address, 16, "invalid"});
+    fallback.FallBackToSwarm(grant);
+    const std::vector<std::uint8_t> input{13, 17}, control{7, 11};
+    assert(direct.SendControl(control.data(), control.size()));
+    assert(fallback.SendTo(0, input.data(), input.size()));
+    std::vector<std::uint8_t> receivedInput, receivedControl;
+    assert(pumpUntil(direct, fallback, [&] {
+        forward();
+        if (receivedInput.empty()) direct.Poll(&receivedInput);
+        if (receivedControl.empty()) fallback.Poll(&receivedControl);
+        return receivedInput == input && receivedControl == control;
+    }));
     enet_socket_destroy(sink);
 }
 

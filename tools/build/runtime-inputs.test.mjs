@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
-import {dirname, isAbsolute, relative, resolve, sep} from 'node:path';
+import {relative, resolve, sep} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
-import {addSharedHeaders, embeddedInputs} from './runtime-inputs.mjs';
+import {addSharedHeaders, embeddedInputs, webObjectCacheKey} from './runtime-inputs.mjs';
+import {inspectInputs, targets} from '../ports/inputs.mjs';
 import {WEB_TOUCH_FONT_ASSETS, WEB_TOUCH_FONT_DIR} from '../../common/tools/web-touch.mjs';
 
 test('the journal cache follows its private Web implementation independently of the peer bridge',()=>{
@@ -97,4 +98,45 @@ test('declared shared inventory covers private platform and public headers',()=>
   const files=addSharedHeaders([],common);
   for (const name of ['platform/JournalMemory.hpp','include/eagler/input/SdlWindowInput.hpp','src/overlay/SdlWindowContext.hpp'])
     assert.ok(files.includes(resolve(common,name)),name);
+});
+
+test('each shared-header build reports its inventory before compilation',()=>{
+  const root=fileURLToPath(new URL('../../',import.meta.url));
+  const shared=addSharedHeaders([],resolve(root,'common'));
+  // Check the consumers independently of the imports in their build scripts.
+  // Sparse CI checks out the fixed fixtures and only the affected other games.
+  const games=new Set(['th05','th075','th08','th09','th10','th11','th13','th15','th16','th17']);
+  let inspected=0;
+  for(const target of targets()){
+    if(!games.has(target.game)||!existsSync(resolve(root,target.directory)))continue;
+    const {inputFiles}=inspectInputs(target);
+    const listed=new Set(inputFiles);
+    const name=target.game+'/'+target.variant;
+    const report=file=>relative(root,file).split(sep).join('/');
+    assert.deepEqual(inputFiles.filter(file=>!existsSync(file)).map(report),[],name+' lists missing files');
+    assert.deepEqual(shared.filter(file=>!listed.has(file)).map(report),[],name+' omits shared headers');
+    inspected++;
+  }
+  assert.ok(inspected>0,'no shared-header builds were checked');
+});
+
+test('object reuse follows the compiler depfile, including escaped names',()=>{
+  const root=mkdtempSync(resolve(tmpdir(),'eagler-dep-'));
+  try {
+    const object=resolve(root,'unit.o'), header=resolve(root,'private','a #1$.hpp');
+    const key=()=>webObjectCacheKey(object,'flags',root);
+    assert.equal(key(),null);
+    mkdirSync(resolve(root,'private'));
+    writeFileSync(resolve(root,'unit.cpp'),'source');
+    writeFileSync(header,'one');
+    writeFileSync(object+'.d','source: unit.cpp \\\r\n private/a\\ \\#1$$.hpp\r\n');
+    const first=webObjectCacheKey(object,'flags',root,true);
+    writeFileSync(resolve(root,'unused.hpp'),'unrelated');
+    assert.equal(key(),first);
+    writeFileSync(header,'two');
+    assert.notEqual(key(),first);
+    rmSync(header);
+    assert.equal(key(),null);
+    assert.throws(()=>webObjectCacheKey(object,'flags',root,true),{code:'ENOENT'});
+  } finally {rmSync(root,{recursive:true,force:true});}
 });

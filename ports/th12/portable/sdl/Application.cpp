@@ -326,7 +326,7 @@ extern "C" SDL_AppResult SDL_AppIterate(void* state){
 #if !defined(__EMSCRIPTEN__) && !defined(TH12_MULTIPLAYER) && !defined(__ANDROID__)
     if(!app.replay.enabled()&&!runtime_options.limit_presentation){
         static eagler::presentation::SdlPresentationPacer pacer(app.window,false);
-        pacer.Wait();
+        pacer.WaitForGameFrame();
     }
 #endif
     const auto* keyboard=SDL_GetKeyboardState(nullptr);

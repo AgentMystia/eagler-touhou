@@ -1,5 +1,6 @@
 #include "GameSession.hpp"
 #include "GameConfig.hpp"
+#include "Utf8Path.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -118,6 +119,18 @@ bool GameSession::start_replay_file(const char* path) {
     return start_game_direct(1);
 }
 
+void GameSession::ReplayStatus::set_segment(const ReplayStageSegment& segment, i32 consumed, bool final_clear) {
+    stage = segment.stage;
+    cursor = consumed;
+    expected = segment.frames;
+    // 0x42e150 通关奖励已入账，回放走 0x43f240，录制才会继续走 0x42d7b0 的倒计时。
+    if (final_clear && (stage == 6 || stage == 7) && cursor > 0 &&
+        expected - cursor == GameManager::kSettlementFrames) {
+        settlement_tail = GameManager::kSettlementFrames;
+        completed = true;
+    }
+}
+
 GameSession::ReplayStatus GameSession::replay_status() const {
     ReplayStatus status;
     status.completed = replay_completed_;
@@ -126,8 +139,9 @@ GameSession::ReplayStatus GameSession::replay_status() const {
     status.stage = game.stage ? game.stage->stage_number : globals.stage;
     status.score = globals.score;
     if (const ReplayStageSegment* segment = current_replay_segment_()) {
-        status.cursor = replay_cursor_.frame_index;
-        status.expected = segment->frames;
+        const bool final_clear = game.mode == 1 && (game.flags & GameManager::kStageClear) &&
+                                 segment == &replay_file_.stages.back() && segment->stage == status.stage;
+        status.set_segment(*segment, replay_cursor_.frame_index, final_clear);
     }
     status.active = game.mode == 1 && game.player_live && supervisor.current == SceneId::Game &&
                     (game.flags & (GameManager::kLoading | GameManager::kMenuOpen)) == 0;
@@ -391,7 +405,7 @@ bool GameSession::load_boot_banks(bool high_resolution_ascii) {
     scores.reset();
     for (u16& n : scores.stats.noise) n = animations.visual_rng.next16();
     if (!score_path.empty()) {
-        std::ifstream in(score_path, std::ios::binary);
+        std::ifstream in(native_path(score_path), std::ios::binary);
         if (in) {
             const std::vector<u8> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
             scores.load_image(bytes.data(), u32(bytes.size()));
@@ -531,7 +545,7 @@ bool GameSession::load_config() {
     // 0x43c050：读 <游戏目录>/th16.cfg → 校验（失败整块回默认）→ 无论如何回写一份
     bool valid = false;
     if (!config_path.empty()) {
-        std::ifstream in(config_path, std::ios::binary);
+        std::ifstream in(native_path(config_path), std::ios::binary);
         if (in) {
             const std::vector<u8> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
             valid = config::decode(globals, bytes.data(), u32(bytes.size()));
@@ -549,7 +563,7 @@ bool GameSession::save_config() {
     if (config_path.empty()) return false;
     u8 image[config::kSize];
     config::encode(globals, image);
-    std::ofstream out(config_path, std::ios::binary);
+    std::ofstream out(native_path(config_path), std::ios::binary);
     if (!out) return false;
     out.write(reinterpret_cast<const char*>(image), std::streamsize(config::kSize));
     out.close();
@@ -1714,7 +1728,7 @@ void GameSession::restart_play_clock() {
 bool GameSession::save_scores() {
     if (score_path.empty()) return false;
     const std::vector<u8> bytes = scores.save_image();
-    std::ofstream out(score_path, std::ios::binary);
+    std::ofstream out(native_path(score_path), std::ios::binary);
     if (!out) return false;
     out.write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
     out.close();

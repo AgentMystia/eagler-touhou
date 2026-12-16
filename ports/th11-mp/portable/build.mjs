@@ -90,7 +90,9 @@ const linkFlags = multiplayer ? ['-lwebsocket'] : [];
 // export names stable when it is linked. Do not set private compiler options
 // or use DECLARE_ASM_MODULE_EXPORTS=0 (which changes module scoping).
 if(lto)linkFlags.push('-lexports.js');
-const sharedHeaders=['audio/WebSfx.hpp','audio/SdlStreamLock.hpp','audio/DirectSoundGain.hpp','audio/LauncherVolume.hpp','compiler/Intrinsics.hpp','io/SdlReadFile.hpp','input/BrowserGamepad.hpp','input/LauncherGamepad.hpp','input/LauncherKeyboard.hpp','input/SdlWindowInput.hpp','input/TouchController.hpp','text/Cp932Table.hpp']
+// Fixture links reuse the production touch parser and its exception support.
+linkFlags.push(...touch.link);
+const sharedHeaders=['audio/WebSfx.hpp','audio/SdlStreamLock.hpp','audio/DirectSoundGain.hpp','audio/LauncherVolume.hpp','compiler/Intrinsics.hpp','io/SdlReadFile.hpp','io/SdlWriteFile.hpp','input/BrowserGamepad.hpp','input/LauncherGamepad.hpp','input/LauncherKeyboard.hpp','input/SdlWindowInput.hpp','input/TouchController.hpp','text/Cp932Table.hpp']
   .map(name=>resolve(netplayRoot,'include/eagler',name));
 sharedHeaders.push(...touch.inputs);
 const printedHeaders=[...hudInputs,...sharedHeaders,...headerInputs(imgui,resolve(root,'cpp'),resolve(workspace,'portable/sdl'),resolve(workspace,'portable/input'))];
@@ -187,7 +189,7 @@ if (compileFailure) throw compileFailure;
 const loader = resolve(out, 'th11-sdl.mjs');
 // Keep an external index-to-function map for release crash/performance evidence.
 // The shipped module still uses -O2/-g0; no function-name payload is requested.
-await run([...flags, ...linkFlags, ...touch.link, '--emit-symbol-map', '--no-entry', '-sDEFAULT_TO_CXX=1', '-sMODULARIZE=1', '-sEXPORT_ES6=1',
+await run([...flags, ...linkFlags, '--emit-symbol-map', '--no-entry', '-sDEFAULT_TO_CXX=1', '-sMODULARIZE=1', '-sEXPORT_ES6=1',
   '-sENVIRONMENT=web,worker', '-sALLOW_MEMORY_GROWTH=1', '-sSTACK_SIZE=1048576', '-sINITIAL_MEMORY=134217728',
   '-sMAXIMUM_MEMORY=1073741824', '-sFILESYSTEM=1', '-lidbfs.js', '-sEXPORTED_RUNTIME_METHODS=FS,IDBFS,HEAPU8',
   '-sINVOKE_RUN=0', '-sEXIT_RUNTIME=0', '-sMIN_WEBGL_VERSION=2', '-sMAX_WEBGL_VERSION=2',

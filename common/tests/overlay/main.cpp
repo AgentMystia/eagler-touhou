@@ -1,6 +1,7 @@
 // Isolated submission timing with a sentinel context and GL window recreation.
 #include "Scenario.hpp"
 #ifndef PROBE_BASELINE
+#include <eagler/input/LauncherKeyboard.hpp>
 #include <eagler/overlay/RoomChat.hpp>
 #include <eagler/overlay/RoomChatTransport.hpp>
 #endif
@@ -49,7 +50,12 @@ void roomRecreation(const char* font) {
     unsigned sent=0;
     std::int64_t selected=-1;
     AttachRoomChat({
-        [](RoomChatView& view) { view.round=17; return true; },
+        [](RoomChatView& view) {
+            view.round=17;
+            view.canSendFreeChat=true;
+            view.messages={{"B","hello"},{"A","ok"},{"C","ready"}};
+            return true;
+        },
         [&](unsigned round, RoomChatAction action, std::string_view text) {
             check(round==17 && action==RoomChatAction::Quick && !text.empty(),"quick message");
             ++sent;
@@ -69,7 +75,9 @@ void roomRecreation(const char* font) {
         event.type=type;
         event.key.windowID=id;
         event.key.scancode=code;
-        return HandleRoomChatEvent(event);
+        if (HandleRoomChatEvent(event)) return true;
+        eagler::input::Keyboard().Handle(event);
+        return false;
     };
     const auto old=SDL_GetWindowID(window);
     DrawRoomHud(window,160,30,640,480);
@@ -101,6 +109,32 @@ void roomRecreation(const char* font) {
     const auto current=SDL_GetWindowID(window);
     check(!key(old,SDL_EVENT_KEY_DOWN,SDL_SCANCODE_1) && sent==1,"retired chat window");
     check(key(current,SDL_EVENT_KEY_DOWN,SDL_SCANCODE_1) && sent==2,"send after recreation");
+    // The hidden window cannot own the OS IME. Submit an empty draft twice
+    // to exercise the key-up that arrives after the editor loses focus.
+    for (int i=0;i<2;++i) {
+        for (int frame=0;frame<26;++frame) step(0);
+        for (auto type : {SDL_EVENT_FINGER_DOWN,SDL_EVENT_FINGER_UP}) {
+            SDL_Event tap{};
+            tap.type=type;
+            tap.tfinger.windowID=current;
+            tap.tfinger.fingerID=1;
+            tap.tfinger.x=636.f/960;
+            tap.tfinger.y=372.f/540;
+            check(HandleRoomChatEvent(tap),"tap chat input");
+            step(0);
+        }
+        step(0);
+        check(RoomChatCapturesKeyboard(),"refocus chat input");
+        check(key(current,SDL_EVENT_KEY_DOWN,SDL_SCANCODE_RETURN),"editor enter");
+        step(0);
+        check(!RoomChatCapturesKeyboard(),"release editor after enter");
+        bool physical[SDL_SCANCODE_COUNT]{};
+        physical[SDL_SCANCODE_RETURN]=true;
+        check(!eagler::input::Keyboard().Sample(physical)[SDL_SCANCODE_RETURN],"editor enter leaked");
+        key(current,SDL_EVENT_KEY_UP,SDL_SCANCODE_RETURN);
+        check(eagler::input::Keyboard().Sample(physical)[SDL_SCANCODE_RETURN],"enter blocked after release");
+        step(0);
+    }
     DetachRoomChat();
     check(!key(current,SDL_EVENT_KEY_DOWN,SDL_SCANCODE_1) && sent==2,"send after detach");
 }

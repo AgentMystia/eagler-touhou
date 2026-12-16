@@ -25,6 +25,24 @@ int main()
     const auto resumed = wake + 100 * slot;
     assert(clock.Delay(resumed) == 0);
     assert(clock.Delay(resumed + 1) == slot - 1);
+    // The single-tick desktop loops must receive the exact scheduled time.
+    // Sampling the clock again after each late wake can lose entire ticks.
+    for (const auto hz : {60u, 90u, 120u, 165u, 240u}) {
+        const auto step = (1'000'000'000ULL + hz - 1) / hz;
+        FixedFrameDeadline desktop;
+        auto target = desktop.Target(epoch, step);
+        assert(target == epoch);
+        for (unsigned i = 1; i <= 10 * hz; ++i) {
+            const auto ready = target + 3'000'000 + (i % 5) * 100'000;
+            target = desktop.Target(ready, step);
+            assert(target == epoch + i * step);
+        }
+        const auto late = target + step + 100'000;
+        assert(desktop.Target(late, step) == target + step);
+        const auto restart = late + 100'000'000;
+        assert(desktop.Target(restart, step) == restart);
+        assert(desktop.Target(restart + 1, step) == restart + step);
+    }
     using eagler::presentation::AlignedRefreshStart;
     constexpr std::int64_t refresh = 8'333'333, base = 5'000'000'000;
     for (const auto unsupported : {0, 6'944'444, 11'111'111, 13'333'333})

@@ -7,8 +7,10 @@
 #include <eagler/io/FileIdentity.hpp>
 
 #ifdef _WIN32
+#include <eagler/io/WindowsFilePath.hpp>
 #include <windows.h>
 #include <cstring>
+#include <new>
 
 namespace eagler::io {
 namespace {
@@ -49,14 +51,16 @@ bool ReadIdentity(HANDLE file, Identity& result, std::error_code& error) noexcep
 }
 
 bool EquivalentFiles(const std::filesystem::path& first, const std::filesystem::path& second,
-                     std::error_code& error) noexcept {
+                     std::error_code& error) noexcept try {
     error.clear();
-    const File a(first);
+    const auto firstPath = WindowsFilePath(first);
+    const File a(firstPath);
     if (a.handle == INVALID_HANDLE_VALUE) {
         error.assign(static_cast<int>(GetLastError()), std::system_category());
         return false;
     }
-    const File b(second);
+    const auto secondPath = WindowsFilePath(second);
+    const File b(secondPath);
     if (b.handle == INVALID_HANDLE_VALUE) {
         error.assign(static_cast<int>(GetLastError()), std::system_category());
         return false;
@@ -65,6 +69,16 @@ bool EquivalentFiles(const std::filesystem::path& first, const std::filesystem::
     if (!ReadIdentity(a.handle, x, error) || !ReadIdentity(b.handle, y, error)) return false;
     return x.extended == y.extended && x.value.VolumeSerialNumber == y.value.VolumeSerialNumber &&
         std::memcmp(x.value.FileId.Identifier, y.value.FileId.Identifier, sizeof(x.value.FileId.Identifier)) == 0;
+} catch (const std::bad_alloc&) {
+    error = std::make_error_code(std::errc::not_enough_memory);
+    return false;
+}
+// Hosts built without exceptions include the same header for the error_code overload.
+bool EquivalentFiles(const std::filesystem::path& first, const std::filesystem::path& second) {
+    std::error_code error;
+    const bool result = EquivalentFiles(first, second, error);
+    if (error) throw std::filesystem::filesystem_error("cannot compare file identity", first, second, error);
+    return result;
 }
 } // namespace eagler::io
 #endif

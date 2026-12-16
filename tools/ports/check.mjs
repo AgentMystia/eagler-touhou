@@ -52,6 +52,15 @@ export function sharedCheckInvocation(gate, {bunExecutable} = {}) {
   };
 }
 
+function appliesTo(gate, target) {
+  return !gate.excludeGames?.includes(target.game) && (!gate.games || gate.games.includes(target.game)) &&
+    (!gate.variants || gate.variants.includes(target.variant));
+}
+
+export function sharedCheckGames(gate, selected) {
+  return [...new Set(selected.filter(target => appliesTo(gate, target)).map(target => target.game))];
+}
+
 function commandCheck(gate, output, games) {
   const {id,files,checks,level,complete=true}=gate;
   const logs = [];
@@ -140,10 +149,10 @@ async function main(args) {
   writeFileSync(resolve(options.output,'launcher-build.log'),`${preparation.stdout ?? ''}${preparation.stderr ?? ''}${preparation.error?.message ?? ''}`);
   if (preparation.error || preparation.status!==0) throw new Error('Launcher module build failed; see launcher-build.log');
   const previous = readStatusReport(root);
-  const games = [...new Set(selected.map(target=>target.game))];
-  const shared = sharedPlan.gates.filter(gate=>selected.some(target=>
-    !gate.excludeGames?.includes(target.game) && (!gate.games || gate.games.includes(target.game)) && (!gate.variants || gate.variants.includes(target.variant))))
-    .map(gate => ({...gate, ...commandCheck(gate, options.output, games)}));
+  const shared = sharedPlan.gates.flatMap(gate => {
+    const games = sharedCheckGames(gate, selected);
+    return games.length ? [{...gate, ...commandCheck(gate, options.output, games)}] : [];
+  });
   const records = [];
   for (const target of selected) {
     const label = `${target.game}-${target.variant}`;
@@ -159,8 +168,7 @@ async function main(args) {
       const gates = [{id:'source-inputs', status:issues.length ? 'failed':'passed', level:'source-inputs', complete:true,
         checks:['BUILD-01'], files:[target.directory], ...(issues.length ? {error:issues.join('\n')}: {})},
         ...checkRuntimeSource({...target, product:PRODUCT_GAMES[target.game], nativeFiles, root}),
-        ...shared.filter(gate => !gate.excludeGames?.includes(target.game) && (!gate.games || gate.games.includes(target.game)) &&
-          (!gate.variants || gate.variants.includes(target.variant)))];
+        ...shared.filter(gate => appliesTo(gate, target))];
       const identity = sourceIdentity(files,{game:target.game,variant:target.variant,
         features:target.definition.features,selection:input.selection,dependencies,
         compilerFlags:input.compilerFlags.map(flag=>flag.replaceAll('\\','/').replaceAll(slash(root),'<repo>'))});

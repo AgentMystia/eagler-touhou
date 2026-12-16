@@ -257,28 +257,11 @@ class RoomController extends ChangeNotifier {
         () => _interrupted(epoch, RoomProblem.timeout),
       );
       _events = channel.frames.listen(
-        (frame) => _receive(epoch, frame),
-        onError: (Object _) => _interrupted(epoch, RoomProblem.disconnected),
-        onDone: () {
-          if (_current(epoch) &&
-              channel.closeCode == 4008 &&
-              channel.closeReason == 'room handed off') {
-            if (_channel != channel) return;
-            _channel = null;
-            if (!_takingGameRoom && !_gameOwnsRoom) {
-              _interrupted(epoch, RoomProblem.disconnected);
-            }
-            return;
-          }
-          _interrupted(
-            epoch,
-            RoomProblem.disconnected,
-            terminal: RoomProblem.terminal(
-              channel.closeCode,
-              channel.closeReason,
-            ),
-          );
+        (frame) {
+          if (identical(_channel, channel)) _receive(epoch, frame);
         },
+        onError: (Object _) => _channelEnded(epoch, channel, error: true),
+        onDone: () => _channelEnded(epoch, channel),
         cancelOnError: true,
       );
     } on TimeoutException {
@@ -289,6 +272,27 @@ class RoomController extends ChangeNotifier {
   }
 
   bool _current(int epoch) => !_closed && epoch == _epoch;
+
+  void _channelEnded(int epoch, RoomChannel channel, {bool error = false}) {
+    // A handback replaces the socket without changing the room epoch.
+    if (!_current(epoch) || !identical(_channel, channel)) return;
+    if (!error &&
+        channel.closeCode == 4008 &&
+        channel.closeReason == 'room handed off') {
+      _channel = null;
+      if (!_takingGameRoom && !_gameOwnsRoom) {
+        _interrupted(epoch, RoomProblem.disconnected);
+      }
+      return;
+    }
+    _interrupted(
+      epoch,
+      RoomProblem.disconnected,
+      terminal: error
+          ? null
+          : RoomProblem.terminal(channel.closeCode, channel.closeReason),
+    );
+  }
 
   void _setNotice(RoomProblem? problem, {bool keepDetail = true}) {
     _phase = _phase.withNotice(
@@ -488,7 +492,10 @@ class RoomController extends ChangeNotifier {
       return true;
     }
     if (!connected || channel == null || !channel.isOpen) return false;
-    _phase = _phase.withNotice(null);
+    // Sending chat doesn't change the transport required by the current seats.
+    _phase = _phase.withNotice(
+      _unsupportedTransport ? RoomProblem.webRtcRequired : null,
+    );
     try {
       channel.send(value);
       return true;

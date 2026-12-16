@@ -8,9 +8,21 @@ import {runtimeTestTargets, runtimeTargetKey} from './runtime-targets.mjs';
 import {tmpdir} from 'node:os';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {sharedCheckInvocation} from './check.mjs';
+import {sharedCheckGames, sharedCheckInvocation} from './check.mjs';
 
 const repoRoot=fileURLToPath(new URL('../../',import.meta.url));
+
+test('shared checks pass only matching games to the worker for a mixed selection',()=>{
+  const selected=[
+    {game:'th08', variant:'normal'}, {game:'th08', variant:'multiplayer'},
+    {game:'th143', variant:'normal'}, {game:'thsss', variant:'normal'},
+  ];
+  const touch=JSON.parse(readFileSync(resolve(repoRoot,'tools/ports/shared-checks.json'),'utf8'))
+    .gates.find(gate=>gate.id==='held-touch-continuity');
+  assert.deepEqual(sharedCheckGames(touch,selected),['th08','th143']);
+  assert.deepEqual(sharedCheckGames({variants:['multiplayer']},selected),['th08']);
+  assert.deepEqual(sharedCheckGames({games:['th143'],variants:['multiplayer']},selected),[]);
+});
 
 test('shared port checks use their declared Vitest project or native Node runner',()=>{
   const gates=JSON.parse(readFileSync(resolve(repoRoot,'tools/ports/shared-checks.json'),'utf8')).gates;

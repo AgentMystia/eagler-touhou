@@ -180,10 +180,11 @@ export function applySavedPlayerTouchLayout(
   safe: HTMLElement,
   profile: TouchLayoutProfile | null,
 ) {
-  const controls = touchLayoutControlNames.map((name) => ({
-    name,
-    node: player.querySelector<HTMLElement>(`#${touchLayoutControlMeta[name].id}`)!,
-  }));
+  // Room exit can dispatch fullscreenchange while the HUD is unmounting.
+  const controls = touchLayoutControlNames.flatMap((name) => {
+    const node = player.querySelector<HTMLElement>(`#${touchLayoutControlMeta[name].id}`);
+    return node ? [{ name, node }] : [];
+  });
   if (!profile) {
     player.classList.remove('touch-layout-custom');
     for (const { node } of controls)

@@ -132,9 +132,13 @@ def project(git, head, game, write_refs=False, track_normal=False):
         raise RuntimeError("Game requires separate normal and multiplayer directories")
     roots = {row["head"] for row in imports + moves if row.get("target") != "launcher"}
     lines = git.run("rev-list", "--reverse", "--topo-order", "--parents", head).splitlines()
+    # Rewritten imports can mention obsolete split IDs not present in a
+    # fresh clone. Only reachable commits can be additional join tips.
+    reachable = {line.partition(" ")[0] for line in lines}
     # Track actual subtree merge sources too, so subsequent write-back merges
     # can advance the projected fork relationship through real Git ancestry.
     joins = {}
+    staged_joins = {}
     for line in lines:
         identity, *parents = line.split()
         tree, _, message = git.commit(identity)
@@ -148,17 +152,21 @@ def project(git, head, game, write_refs=False, track_normal=False):
         if not directory or not split:
             continue
         directory = directory.rstrip("/")
-        if (trailers.get(b"Port-History-Writeback") == b"1"
-                and len(parents) == 2 and split != parents[1]):
-            # Rewritten write-backs may still name the old split. A foreign
-            # port can itself contain runtimes/ paths, so identify its actual
-            # parent by matching the entire directory before projecting.
+        if trailers.get(b"Port-History-Writeback") == b"1" and len(parents) == 2:
+            # A split trailer may be stale after rewriting, or name the right
+            # parent despite extra files. Only an exact tree match authorizes
+            # treating the second parent's history as a foreign port.
             if git.subtree(tree, directory) != git.commit(parents[1])[0]:
                 continue
             split = parents[1]
-        if git.ancestor(split, head):
+        if split in reachable:
             roots.add(split)
             joins.setdefault(directory, set()).add(split)
+            if (len(parents) == 2 and b"Port-History-Writeback" not in trailers
+                    and split == parents[1]
+                    and trailers.get(b"git-subtree-mainline") == parents[0].encode("ascii")
+                    and git.subtree(tree, directory) == git.commit(split)[0]):
+                staged_joins.setdefault(directory, []).append((identity, parents[0], split))
     foreign = set(git.run("rev-list", *sorted(roots)).splitlines())
     results = {}
     for title in titles:
@@ -221,6 +229,19 @@ def project(git, head, game, write_refs=False, track_normal=False):
                 trees[identity] = git.commit(identity)[0]
             return trees[identity]
 
+        # An independent branch can stage its own import before merging
+        # with the registered one (TH05). Trust only exact tree matches
+        # in that branch's split, never a later sync or write-back.
+        side_snapshots = {}
+        if subtree_source:
+            for join, mainline, split in staged_joins.get(prefix, []):
+                if (git.ancestor(initial["importCommit"], join)
+                        or git.ancestor(join, initial["importCommit"])):
+                    continue
+                for row in git.run("log", "--format=%H %T", split).splitlines():
+                    commit, snapshot = row.split()
+                    side_snapshots.setdefault(snapshot, set()).add((mainline, commit))
+
         for line in lines:
             identity, *parents = line.split()
             if identity in owned:
@@ -244,6 +265,15 @@ def project(git, head, game, write_refs=False, track_normal=False):
                     continue
                 subtree = empty_tree
             namespace.add(identity)
+            # Reuse consecutive snapshots only if they preserve every
+            # projected parent. Never discard a branch or guess a source.
+            if subtree in side_snapshots and not any(tree_of(p) == subtree for p in projected_parents):
+                matches = {commit for mainline, commit in side_snapshots[subtree]
+                           if git.ancestor(identity, mainline)
+                           and all(git.ancestor(p, commit) for p in projected_parents)}
+                if len(matches) == 1:
+                    mapping[identity] = matches.pop()
+                    continue
             if not projected_parents:
                 # A staged directory copy can precede its source join. Its
                 # first authoritative export is the validated source split;

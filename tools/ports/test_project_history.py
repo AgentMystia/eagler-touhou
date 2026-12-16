@@ -111,6 +111,12 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual(self.run_git("rev-parse", projected + "^{tree}"),
                          self.run_git("rev-parse", tagged + ":ports/th10"))
 
+    def test_unreachable_split_trailer_does_not_require_another_clone(self):
+        message = ("obsolete annotation\n\ngit-subtree-dir: ports/th13-mp\n"
+                   "git-subtree-split: " + "1" * 40)
+        tagged = self.commit(self.files, [self.global_change], message)
+        self.assertEqual(self.project(tagged)["results"], self.project(self.global_change)["results"])
+
     def test_rewritten_foreign_writeback_requires_matching_parent_tree(self):
         nested = {"runtimes/th10/value.txt": "foreign source\n"}
         obsolete = "0" * 40  # The original split is missing in a fresh clone.
@@ -122,6 +128,12 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual(self.project(merged)["results"], self.project(self.global_change)["results"])
         files["ports/th14-mp/other.txt"] = "unexpected\n"
         mismatch = self.commit(files, [self.global_change, actual], message)
+        with self.assertRaisesRegex(RuntimeError, "Unanchored directory history"):
+            self.project(mismatch)
+        # An up-to-date split trailer identifies the parent, but does not
+        # prove the write-back contains exactly that parent's tree.
+        current = message.replace(obsolete, actual)
+        mismatch = self.commit(files, [self.global_change, actual], current)
         with self.assertRaisesRegex(RuntimeError, "Unanchored directory history"):
             self.project(mismatch)
 
@@ -188,7 +200,7 @@ class ProjectionTests(unittest.TestCase):
         for result in before["results"].values():
             self.assertEqual(self.run_git("rev-parse", result["ref"]).decode().strip(), result["head"])
 
-    def test_new_subtree_fork_retains_source_and_merge_roundtrip(self):
+    def subtree_fork(self):
         normal_files = {**self.base_files, "normal.txt": "normal feature\n"}
         mp_files = {**normal_files, "mp.txt": "multiplayer\n"}
         fork = self.commit(mp_files, [self.normal], "independent MP source")
@@ -210,6 +222,38 @@ class ProjectionTests(unittest.TestCase):
                     "upstreamCommit": self.base, "initialSplit": split, "currentSplit": split,
                     "initialJoin": join, "latestJoin": join}})
         head = self.commit(files, [mp_join], "record sources")
+        return files, head, fork, mp_files
+
+    def test_independent_subtree_join_requires_exact_source_snapshots(self):
+        files, head, _, _ = self.subtree_fork()
+        prefix = "ports/th12/"
+        staged = {prefix + "side.txt": "early\n"}
+        source = self.commit({"side.txt": "early\n"}, [], "original side import")
+        second = self.commit({"side.txt": "middle\n"}, [source], "another staged change")
+        split = self.commit({"side.txt": "later\n"}, [second], "side source update")
+        for fault in ("mainline", "split", "staged", "joined", None):
+            with self.subTest(fault=fault):
+                before = {prefix + "side.txt": "unknown\n"} if fault == "staged" else staged
+                copied = self.commit(before, [self.launcher], "stage side directory")
+                copied = self.commit({prefix + "side.txt": "middle\n"}, [copied], "stage update")
+                joined = {prefix + "side.txt": "different\n" if fault == "joined" else "later\n"}
+                message = ("side join\n\ngit-subtree-dir: ports/th12\ngit-subtree-mainline: "
+                           + (self.launcher if fault == "mainline" else copied)
+                           + "\ngit-subtree-split: " + (source if fault == "split" else split))
+                side = self.commit(joined, [copied, split], message)
+                updated = self.commit({prefix + "side.txt": "final\n"}, [side], "after import")
+                merged = self.commit({**files, prefix + "side.txt": "final\n"}, [head, updated], "combine")
+                if fault:
+                    with self.assertRaisesRegex(RuntimeError, "Unanchored directory history"):
+                        module.project(self.reader, merged, "th12")
+                    continue
+                result = module.project(self.reader, merged, "th12")["results"]["th12"]
+                self.assertTrue(self.reader.ancestor(split, result["head"]))
+                self.assertTrue(self.reader.ancestor(self.normal, result["head"]))
+                self.assertEqual([entry["source"] for entry in result["mapping"]], [updated, merged])
+
+    def test_new_subtree_fork_retains_source_and_merge_roundtrip(self):
+        _, head, fork, mp_files = self.subtree_fork()
         report = module.project(self.reader, head, "th12")
         self.assertEqual(report["results"]["th12"]["head"], self.normal)
         self.assertEqual(report["results"]["th12mp"]["head"], fork)

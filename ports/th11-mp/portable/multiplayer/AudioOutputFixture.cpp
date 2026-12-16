@@ -19,4 +19,5 @@ void audio_fixture_command(unsigned command,unsigned value){
     if(command==1)audio->spectator_silent(value!=0);
     if(command==2)audio->suspend(value!=0);
     if(command==3){audio.reset();resources.reset();}
+    if(command==4){audio->effects.master_volume=value;audio->refresh_volume();}
 }

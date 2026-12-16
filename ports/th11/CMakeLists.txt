@@ -22,7 +22,7 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
-    foreach(check cadence ending-controls)
+    foreach(check cadence ending-controls replay-camera)
         add_executable(th11-${check} portable/${check}-check.cpp)
         target_include_directories(th11-${check} PRIVATE portable/sdl)
         target_link_libraries(th11-${check} PRIVATE th11_runtime)

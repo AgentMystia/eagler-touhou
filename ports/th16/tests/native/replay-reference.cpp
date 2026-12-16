@@ -9,10 +9,14 @@
 #include "Test.hpp"
 
 #include "game/Replay.hpp"
+#include "game/GameSession.hpp"
 #include "game/ReplayFile.hpp"
+#include "game/ReplayRecording.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
+#include <filesystem>
 
 using namespace th16;
 using namespace th16test;
@@ -114,6 +118,33 @@ void check_playback(Report& report) {
 }
 }
 
+static void check_replay_paths(Report& report) {
+    namespace fs = std::filesystem;
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto dir = fs::temp_directory_path() / fs::u8path(u8"th16-\u5b58\u6863 " + std::to_string(stamp));
+    if (!fs::create_directory(dir)) {
+        report.check(false, "create replay fixture directory");
+        return;
+    }
+    const std::string root = dir.u8string();
+    ReplayRecording recording;
+    recording.stages = synthetic_replay().stages;
+    report.check(recording.write_slot(root.c_str(), 1, "TEST", 42, 0), "save slot in UTF-8 directory");
+    ReplaySummary summary{};
+    report.check(recording.slot_summary(root.c_str(), 1, summary), "read slot in UTF-8 directory");
+    ReplayFile stored;
+    const auto slot = dir / "replay" / "th16_01.rpy";
+    const auto copy = dir / fs::u8path(u8"\u9332\u753b.rpy");
+    report.check(stored.open_file(slot.u8string().c_str()) &&
+                     stored.write_file(copy.u8string().c_str()) &&
+                     stored.open_file(copy.u8string().c_str()) && stored.stages.size() == 3,
+                 "round trip a replay with a UTF-8 file name");
+    fs::remove(copy);
+    fs::remove(slot);
+    fs::remove(slot.parent_path());
+    fs::remove(dir);
+}
+
 int main() {
     Report report;
     Json root;
@@ -138,6 +169,24 @@ int main() {
 
     check_playback(report);
 
+    // 0x42e150 / 0x42d7b0：通关时回放已回标题，原记录仍有 380 帧结算。
+    for (const auto stage : {5, 6, 7}) {
+        ReplayStageSegment segment;
+        segment.stage = i16(stage);
+        segment.frames = 1380;
+        for (bool cleared : {false, true}) {
+            for (int cursor : {999, 1000, 1001}) {
+                GameSession::ReplayStatus status;
+                status.stage = stage + 1;  // 场景切换可能先于输入段
+                status.set_segment(segment, cursor, cleared);
+                const bool complete = stage >= 6 && cleared && cursor == 1000;
+                report.check(status.stage == stage && status.expected == 1380 && status.cursor == cursor &&
+                                 status.completed == complete && status.settlement_tail == (complete ? 380 : 0),
+                             "only an exact final clear accounts for settlement without advancing the cursor");
+            }
+        }
+    }
+
     ReplayFile original = synthetic_replay();
     std::vector<u8> encoded;
     if (!original.encode(encoded)) {
@@ -159,5 +208,6 @@ int main() {
     ReplayFile roundtrip;
     report.check(decoded.encode(again) && again == encoded, "replay encode is stable after a decode");
     report.check(!roundtrip.open(encoded.data(), u32(encoded.size() / 2)), "truncated replay is rejected");
+    check_replay_paths(report);
     return report.exit("th16-replay");
 }

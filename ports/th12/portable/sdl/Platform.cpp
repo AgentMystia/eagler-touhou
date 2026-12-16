@@ -5,16 +5,20 @@
 #include <cstdarg>
 #include <ctime>
 #include <filesystem>
+#include <string_view>
 #include <algorithm>
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #endif
 #ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+#endif
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <eagler/io/WindowsFilePath.hpp>
 #endif
 #ifdef __SWITCH__
 #include <switch.h>
@@ -25,10 +29,30 @@ namespace fs=std::filesystem;
 namespace {
 FILE* log_file=nullptr;
 std::string utf8(const fs::path& path){const auto s=path.u8string();return {reinterpret_cast<const char*>(s.data()),s.size()};}
-fs::path native_path(const std::string& value){return fs::path(std::u8string(reinterpret_cast<const char8_t*>(value.data()),value.size()));}
+fs::path native_path(const std::string& value){
+    fs::path path(std::u8string(reinterpret_cast<const char8_t*>(value.data()),value.size()));
+#ifdef _WIN32
+    return eagler::io::WindowsFilePath(std::move(path));
+#else
+    return path;
+#endif
+}
 std::string sdl_path(char* value){if(!value)return {};std::string out=value;SDL_free(value);return out;}
 }
 Paths& paths(){static Paths p;return p;}
+// Desktop installs keep shared files beside the host, independently of
+// --data-dir. Explicit data files still take precedence over bundled ones.
+std::string Paths::runtime_file(const char* name)const{
+    const auto local=data_file(name);
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(__SWITCH__)
+    if(exists(local))return local;
+    if(const char* base=SDL_GetBasePath()){
+        const auto bundled=std::string(base)+(std::string_view(name)=="msgothic.ttc"?"fonts/":"")+name;
+        if(exists(bundled))return bundled;
+    }
+#endif
+    return local;
+}
 std::string Paths::language_file(const std::string& name)const{
     const auto overlay=language.empty()?data_file("thcrap/th12"):language;
     return overlay+"/"+name;

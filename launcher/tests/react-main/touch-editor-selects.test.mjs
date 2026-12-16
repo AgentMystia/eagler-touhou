@@ -401,6 +401,31 @@ test('TH075 layout is independent from shared shooters and persists across game 
   assert.equal(reopened.getSnapshot().saved.profiles.landscape.controls.joystick.x,.7);
 });
 
+test('late game selection keeps the active draft and saves only to the profile that opened it', () => {
+  const values = new Map(), storage = {getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key)};
+  const defaults = {controls: Object.fromEntries(api.touchLayoutControlNames.map(name =>
+    [name, {x: .2, y: .3, scale: 1, priority: api.touchLayoutControlMeta[name].priority}])), viewport: {x: 0}};
+  const model = api.createTouchLayoutModel({storage});
+  model.setGame('th06', '-local-th06');
+  model.begin('landscape', defaults, ['bomb']);
+  model.updateControl('bomb', {x: .55});
+  model.setGame('th07', '-local-th07');
+  assert.equal(model.getSnapshot().dirty, true);
+  model.save();
+  assert.deepEqual([...values.keys()], ['eagler-touhou-touch-layout-v1-local-th06']);
+  model.discard();
+  assert.equal(model.getSnapshot().saved, null, 'TH07 has its own profile after closing');
+  model.begin('landscape', defaults, ['bomb']);
+  model.updateControl('bomb', {x: .7});
+  model.setGame('th06', '-local-th06');
+  model.setGame('th07', '-local-th07');
+  model.discard();
+  assert.equal(model.getSnapshot().saved, null, 'returning to the editing game cancels the pending switch');
+  model.setGame('th06', '-local-th06');
+  assert.equal(model.getSnapshot().saved.profiles.landscape.controls.bomb.x, .55);
+});
+
 test('responsive defaults resample within an orientation while edited and saved layouts keep their positions', () => {
   const values=new Map(),storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
   const defaults=y=>({controls:Object.fromEntries(api.touchLayoutControlNames.map(name=>[name,{x:.2,y,scale:1,priority:api.touchLayoutControlMeta[name].priority}])),viewport:{x:0}});

@@ -5,6 +5,7 @@
 #include <eagler/input/NativeTouch.hpp>
 #endif
 #include <eagler/io/SdlReadFile.hpp>
+#include <eagler/io/SdlWriteFile.hpp>
 #include <eagler/wasm/Export.hpp>
 #include <eagler/audio/LauncherVolume.hpp>
 #include <eagler/presentation/Extrapolation.hpp>
@@ -470,10 +471,8 @@ struct Application:StageResourceEffects {
     }
     bool write_file(const std::string& name,const std::vector<u8>& data){
         const auto path=sdl_host_path(name.c_str());
-        const auto temporary=path+".tmp";SDL_IOStream* io=SDL_IOFromFile(temporary.c_str(),"wb");
-        if(!io){error="Unable to create save file";return false;}
-        const bool written=SDL_WriteIO(io,data.data(),data.size())==data.size();const bool closed=SDL_CloseIO(io);
-        if(!written||!closed||!SDL_RenamePath(temporary.c_str(),path.c_str())){error="Unable to finish save file";return false;}return true;
+        if(eagler::io::ReplaceSdlFile(path,data.data(),data.size()))return true;
+        error="Unable to finish save file";return false;
     }
     bool save_scores(){
 #ifdef TH11_MULTIPLAYER
@@ -1842,7 +1841,9 @@ bool run_replay(std::vector<FrameSample>& samples){
     auto next=started;
     unsigned stalled=0;
     while(!closing){
-        if(!config.uncapped&&!eagler::presentation::SwapPacesFrames(SDL_GL_GetCurrentWindow()))pace(next,SDL_NS_PER_SECOND/60);
+        // A synchronized swap can finish sooner than one 60 Hz logic tick
+        // on high-refresh displays, and logic-only playback never swaps.
+        if(!config.uncapped)pace(next,SDL_NS_PER_SECOND/60);
         poll_input_events();
         if(closing)break;
         const auto before=app.netplay.NextFrame();

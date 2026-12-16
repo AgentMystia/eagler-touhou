@@ -39,6 +39,7 @@
 #include <string>
 #include <vector>
 #include <eagler/audio/WebSfx.hpp>
+#include <eagler/audio/DirectSoundGain.hpp>
 namespace web_sfx = eagler::audio::web_sfx;
 #ifdef __EMSCRIPTEN__
 EM_JS(void, th08_midi_event, (int op,const unsigned char* data,unsigned length,unsigned time), {
@@ -83,7 +84,7 @@ struct Audio {
         if(!paused)SDL_ResumeAudioStreamDevice(stream);
         return true;}
     bool attach(Buffer& b,ma_data_source* source){if(ma_sound_init_from_data_source(&engine,source,MA_SOUND_FLAG_NO_SPATIALIZATION,nullptr,&b.sound)!=MA_SUCCESS)return false;b.sound_ready=true;return true;}
-    void controls(Buffer& b){if(b.music)ma_sound_set_pitch(&b.sound,music_speed);const float gain=std::pow(10.f,float(b.volume)/2000.f),pan=b.pan>=0?1.f-std::pow(10.f,-float(b.pan)/2000.f):std::pow(10.f,float(b.pan)/2000.f)-1.f;
+    void controls(Buffer& b){if(b.music)ma_sound_set_pitch(&b.sound,music_speed);const float gain=eagler::audio::DirectSoundGain(b.volume);const float pan=b.pan>=0?1.f-std::pow(10.f,-float(b.pan)/2000.f):std::pow(10.f,float(b.pan)/2000.f)-1.f;
         web_sfx::volume(&b.sound,gain);web_sfx::pan(&b.sound,pan);ma_sound_set_volume(&b.sound,gain);ma_sound_set_pan_mode(&b.sound,ma_pan_mode_balance);ma_sound_set_pan(&b.sound,pan);}
     static constexpr int chunk=1024;
     static constexpr int frame_bytes=2*sizeof(float);

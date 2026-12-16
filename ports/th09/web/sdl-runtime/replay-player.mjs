@@ -4,22 +4,27 @@ import {parseReplayMatch} from './auto-replay.mjs';
 // Owns only a selected local recording. The WASM instance, DAT, textures,
 // filesystem and message/document epoch stay alive across play/seek/switch.
 export function createReplayPlayer({core,onState=()=>{},onError=()=>{},onFrame=()=>{}}) {
-  const clock=new PlaybackClock();let bytes=null,path='',raf=0,closed=false,lastReport=-Infinity,roundStarts=[0];
+  const clock=new PlaybackClock();let bytes=null,path='',raf=0,closed=false,lastReport=-Infinity,roundStarts=[0],stageBase=0;
   const native=()=>{const p=core._th09_replay_view_info()/4;return Array.from(core.HEAPU32.subarray(p,p+(core.HEAPU32[p]>=2?9:8)));};
   const state=()=>{const [,frame,total,ended,difficulty,left,right,stage]=native();return {kind:'replay',path,frame,total,start:0,paused:clock.paused,seeking:clock.target!==null,target:clock.target,rate:clock.rate,ended:!!ended,difficulty,left,right,stage,canRewind:true,roundStarts:roundStarts.filter(frame=>frame<total)};};
   function step(render){
     const before=native(),ok=core._th09_replay_view_step(render),after=native();
     // Retail .rpy files have no JSON. Learn their round boundaries during actual
     // playback, including fast seeks, and keep them when rewinding this file.
-    if(ok&&before[7]===after[7]&&after[8]>0&&after[8]<10&&after[8]!==before[8])
-      roundStarts[after[8]]=after[1];
+    // Story and Extra restart the local round counter on each stage.
+    if(ok&&!after[3]&&after[7]!==before[7]){
+      stageBase+=(before[8]??0)+1;
+      roundStarts[stageBase]=after[1];
+    }else if(ok&&!after[3]&&after[8]>0&&after[8]!==before[8]){
+      roundStarts[stageBase+after[8]]=after[1];
+    }
     return ok;
   }
   function report(){if(bytes)onState(state());}
   function restart(){
     const p=core._th09_file_buffer(bytes.length);if(!p)throw Error('录像为空或过大');
     core.HEAPU8.set(bytes,p);if(!core._th09_play_replay(bytes.length))throw Error('录像无法播放');
-    core._th09_loop_stop();core._th09_loop_pause(0);clock.reset();
+    core._th09_loop_stop();core._th09_loop_pause(0);clock.reset();stageBase=0;
     if(!step(1))throw Error('录像首帧无法播放');
   }
   function draw(time){

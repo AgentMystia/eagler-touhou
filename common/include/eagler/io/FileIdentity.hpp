@@ -9,12 +9,7 @@ namespace eagler::io {
 bool EquivalentFiles(const std::filesystem::path& first, const std::filesystem::path& second,
                      std::error_code& error) noexcept;
 
-inline bool EquivalentFiles(const std::filesystem::path& first, const std::filesystem::path& second) {
-    std::error_code error;
-    const bool result = EquivalentFiles(first, second, error);
-    if (error) throw std::filesystem::filesystem_error("cannot compare file identity", first, second, error);
-    return result;
-}
+bool EquivalentFiles(const std::filesystem::path& first, const std::filesystem::path& second);
 #else
 inline bool EquivalentFiles(const std::filesystem::path& first, const std::filesystem::path& second,
                             std::error_code& error) noexcept {

@@ -54,6 +54,10 @@ if(EAGLER_BUILD_SDL_HOST)
     eagler_install_native_runtime(th17-mp)
     include("../th17/tests/native/AudioDeviceTest.cmake")
     th17_add_audio_device_test(th17-mp)
+    if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
+        add_test(NAME th17-mp-desktop-paths COMMAND "${CMAKE_COMMAND}" "-DGAME=$<TARGET_FILE:th17-mp>"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/../../common/tests/DesktopPaths.cmake")
+    endif()
 endif()
 
 if(BUILD_TESTING)

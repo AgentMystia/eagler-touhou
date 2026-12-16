@@ -13,7 +13,7 @@ import {validateResourceIndex} from '../lib/contracts/th075-content.mjs';
 import { PRODUCT_GAMES, productRequiresImport } from "../lib/contracts/product-catalog.mjs";
 import { runtimeFileNames } from "../lib/runtime-release.mjs";
 import { RELEASE_CATALOG_FILE, releaseCatalogEntryUrl, validateReleaseCatalog } from "../lib/contracts/release-catalog.mjs";
-import { SITE_MANIFEST_FILE, validateSiteManifest } from "../lib/contracts/site-manifest.mjs";
+import { SITE_MANIFEST_FILE, offlineSharedFonts, validateSiteManifest } from "../lib/contracts/site-manifest.mjs";
 import {originalResourceFileIds} from '../lib/contracts/resource-mode.mjs';
 import { extractGameDataLayout } from "../lib/runtime-data-layout.mjs";
 import { assertRuntimeDataShell } from "../lib/runtime-data-provider.mjs";
@@ -282,7 +282,7 @@ for (const game of gameIds.filter(id => !verifiedBase && PRODUCT_GAMES[id].runti
     if (bytes.length !== identity.bytes || createHash("sha256").update(bytes).digest("hex") !== identity.sha256) throw new Error(`${game}: DATA identity mismatch`);
   } else if (resourceMode === RESOURCE_MODE_IMPORT || productRequiresImport(game)) {
     const requiredShared = entry.offlineCompatibility?.requiredShared;
-    const expectedShared = PRODUCT_GAMES[game].requiredShared || [];
+    const expectedShared = offlineSharedFonts(game);
     if (entry.offlineCompatibility?.runtimeCompatibility?.dataLayout !== identity.layout ||
         !Array.isArray(requiredShared) || requiredShared.length !== expectedShared.length ||
         expectedShared.some(target => !requiredShared.includes(target))) {
@@ -371,7 +371,7 @@ for (const game of preloadGames) {
         compatibility.runtimeCompatibility?.dataLayout !== entry.gameData.layout ||
         compatibility.runtimeCompatibility?.versionSource !== "offline-pack" ||
         !Array.isArray(compatibility.requiredShared) ||
-        !["/msgothic.ttc", "/unifont.otf"].every(target => compatibility.requiredShared.includes(target)) ||
+        !offlineSharedFonts(game).every(target => compatibility.requiredShared.includes(target)) ||
         compatibility.languages?.source !== "offline-pack" ||
         !Array.isArray(compatibility.languages?.baseline) || !compatibility.languages.baseline.includes("ja")) {
       throw new Error(`invalid ${resourceMode} offline compatibility metadata: ${game}`);

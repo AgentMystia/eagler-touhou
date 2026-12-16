@@ -942,7 +942,7 @@
   "roomOnline": "オンライン",
   "roomSpectatorCount": "観戦 {count} 人",
   "roomPrepareError": "ゲームを準備できません。端末内のゲームファイルを確認してください。",
-  "roomWebRtcRequired": "このビルドはネイティブ版同士の2人プレイ専用です。両者がネイティブ版を使うか、WebRTC 対応版に切り替えてください。",
+  "roomWebRtcRequired": "このルームには WebRTC 対応版が必要です。WebRTC を無効にすると、ネイティブ UDP 対応作品でネイティブ版同士の2人プレイのみ可能です。",
   "roomChatLatest": "最新のメッセージへ",
   "roomChatJoin": "着席または観戦すると発言できます",
   "roomChatSend": "メッセージを送信",

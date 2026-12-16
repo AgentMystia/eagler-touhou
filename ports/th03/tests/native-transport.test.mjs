@@ -23,7 +23,7 @@ test('transport failure reports its cause before a generic peer close',()=>{
 });
 
 for(const game of ['th01','th02','th03','th04']){
- const {createManagedTransport}=await import(`../../${game}/web/managed-transport.mjs`);
+ const {createManagedTransport}=await import(game==='th02'?'../../../common/browser/managed-transport.mjs':`../../${game}/web/managed-transport.mjs`);
  function fixture(local=0){
   const sockets=[],errors=[],connections=[];
   class Socket{
@@ -43,10 +43,10 @@ for(const game of ['th01','th02','th03','th04']){
   }
   const env={WebSocket:Socket,RTCPeerConnection:Peer};
   const roles=['host','guest'];
-  const transport=createManagedTransport({netplayPlayer:local,netplayPlayerCount:2,netplayUrl:'ws://localhost/?run=1&member=guest'},roles,error=>errors.push(error.message),env);
+  const transport=createManagedTransport({netplayPlayer:local,netplayPlayerCount:2,netplayUrl:'ws://localhost/?run=1&member=guest'},roles,error=>errors.push(error.message),...(game==='th02'?['TH02',env]:[env]));
   const channel=transport.channelFor(roles[local^1]);
   transport.connect();
-  return {transport,channel,sockets,connections,errors,peer:env['__'+game+'PeerTransport'].peers.get(local^1)};
+  return {transport,channel,sockets,connections,errors,peer:(transport.status??env['__'+game+'PeerTransport']).peers.get(local^1)};
  }
  const settle=()=>new Promise(resolve=>setImmediate(resolve));
  test(`${game}: honors a server-selected TURN route and continues past a stale ICE candidate`,async()=>{

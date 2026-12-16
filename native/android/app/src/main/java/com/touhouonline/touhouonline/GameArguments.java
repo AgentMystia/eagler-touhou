@@ -67,9 +67,10 @@ final class GameArguments {
             }
         }
         if (replay != null && diagnostics != null && diagnostics.optBoolean("frameTimes")) {
-            if ("replayFlag".equals(replay.optString("frameTimes"))) {
+            String mode = replay.optString("frameTimes", "replayFile");
+            if ("replayFlag".equals(mode)) {
                 if (playingReplay) args.add("--frame-times");
-            } else {
+            } else if ("liveAndReplayFile".equals(mode) || (playingReplay && "replayFile".equals(mode))) {
                 Collections.addAll(args, "--frame-times", new File(filesDir, launch.getString("game")+"-frame-times.csv").getPath());
             }
         }

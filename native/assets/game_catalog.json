@@ -516,6 +516,7 @@
       ],
       "selectInGame": true,
       "challengeMode": false,
+      "nativeUdp": true,
       "timing": {
         "rollback": true,
         "measuredStartup": true,
@@ -644,6 +645,7 @@
       ],
       "selectInGame": false,
       "challengeMode": true,
+      "nativeUdp": true,
       "timing": {
         "rollback": true,
         "measuredStartup": true,
@@ -913,6 +915,7 @@
       ],
       "selectInGame": false,
       "challengeMode": true,
+      "nativeUdp": true,
       "timing": {
         "rollback": true,
         "measuredStartup": true,
@@ -1054,6 +1057,7 @@
       ],
       "selectInGame": false,
       "challengeMode": true,
+      "nativeUdp": true,
       "timing": {
         "rollback": true,
         "measuredStartup": true,

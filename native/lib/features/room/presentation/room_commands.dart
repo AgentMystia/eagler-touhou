@@ -16,7 +16,9 @@ extension RoomCommands on RoomController {
     final seats = snapshot?.seats;
     final local = localSeat;
     if (!_nativePairOnly || local == null || seats == null) return false;
-    return seats.length != 2 || seats[1 - local]?.nativeRuntime == false;
+    return game.multiplayerRules?.nativeUdp != true ||
+        seats.length != 2 ||
+        seats[1 - local]?.nativeRuntime == false;
   }
 
   bool checkNativeBuild(NativeRoomBuild build) {
@@ -50,7 +52,6 @@ extension RoomCommands on RoomController {
       _gameStart = null;
       gameReturned(state.serial);
     }
-    // A successful send clears old notices, including when we cancel readiness.
     if (connected) _setNotice(RoomProblem.webRtcRequired);
   }
 

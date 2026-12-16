@@ -1,5 +1,8 @@
 #pragma once
 #include <SDL3/SDL_filesystem.h>
+#if defined(TH_NATIVE_PLATFORM) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+#include <eagler/text/DesktopFontAsset.hpp>
+#endif
 #include <string>
 #include <string_view>
 
@@ -24,6 +27,11 @@ inline std::string asset(std::string_view file) {
     constexpr std::string_view overlay = "thcrap/th15/";
     if (!language.empty() && file.substr(0, overlay.size()) == overlay)
         return language + "/" + std::string(file.substr(overlay.size()));
+#if defined(TH_NATIVE_PLATFORM) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+    if (file == "fonts/codepages.bin" || file == "fonts/msgothic.ttc" || file == "unifont.otf")
+        return eagler::text::DesktopFontAsset(assets, file, SDL_GetBasePath(),
+            [](const std::string& path) { return SDL_GetPathInfo(path.c_str(), nullptr); });
+#endif
     return assets + "/" + std::string(file);
 #endif
 }

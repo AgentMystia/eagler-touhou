@@ -36,6 +36,16 @@ int missing_music_case(int scenario) {
     for (float sample : pcm) energy += std::abs(sample);
     if ((scenario == 2) != (energy > 0)) return fail("music output");
     if (scenario == 2) {
+        if (audio.music(2)) return fail("out-of-range track accepted");
+        audio.error.clear();
+        for (double seconds : {-1., std::nan(""), std::ldexp(1., 64) / 44100.}) {
+            if (audio.seek_music(seconds)) return fail("invalid music position accepted");
+            audio.error.clear();
+        }
+        audio.set_volumes(0, 87);
+        if (!audio.mix(pcm, 256)) return fail("muted music mix");
+        for (float sample : pcm) if (sample != 0) return fail("muted music not silent");
+        audio.set_volumes(100, 87);
         if (!audio.music_file("th15_02.wav") || !audio.seek_music(0.01)) return fail("switch to missing music");
         if (!audio.mix(pcm, 256)) return fail("missing track mix");
         for (float sample : pcm) if (sample != 0) return fail("previous music continued");
@@ -47,6 +57,14 @@ int missing_music_case(int scenario) {
     energy = 0;
     for (float sample : pcm) energy += std::abs(sample);
     if (!(energy > 0)) return fail("SFX became silent");
+    audio.set_volumes(87, 0);
+    if (!audio.mix(pcm, 256) || !audio.sound_playing(0)) return fail("muting stopped the effect");
+    for (float sample : pcm) if (sample != 0) return fail("muted effect not silent");
+    audio.set_volumes(87, 100);
+    if (!audio.mix(pcm, 256)) return fail("restored SFX mix");
+    energy = 0;
+    for (float sample : pcm) energy += std::abs(sample);
+    if (!(energy > 0)) return fail("live effect stayed muted");
     if (!audio.error.empty()) return fail("unexpected error");
     return 1;
 }

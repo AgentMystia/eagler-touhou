@@ -16,12 +16,18 @@ public:
     static constexpr std::uint64_t interval = 16'666'667;
     static bool Follows60Hz(double rate) noexcept { return std::abs(rate - 60.) < 1.; }
 
-    std::uint64_t Delay(std::uint64_t now, std::uint64_t period = interval)
+    std::uint64_t Target(std::uint64_t now, std::uint64_t period = interval)
     {
         if (!next_ || now >= next_ + period) next_ = now;
-        const auto delay = next_ > now ? next_ - now : 0;
+        const auto target = next_;
         next_ += period;
-        return delay;
+        return target;
+    }
+
+    std::uint64_t Delay(std::uint64_t now, std::uint64_t period = interval)
+    {
+        const auto target = Target(now, period);
+        return target > now ? target - now : 0;
     }
 
 private:

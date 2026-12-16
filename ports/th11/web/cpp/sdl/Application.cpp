@@ -1,4 +1,5 @@
 #include <eagler/io/SdlReadFile.hpp>
+#include <eagler/io/SdlWriteFile.hpp>
 #include <eagler/wasm/Export.hpp>
 #include <eagler/audio/LauncherVolume.hpp>
 #include <eagler/presentation/Extrapolation.hpp>
@@ -100,10 +101,8 @@ struct Application:StageResourceEffects {
     }
     bool write_file(const char* name,const std::vector<u8>& data){
         const auto path=sdl_host_path(name);
-        const auto temporary=path+".tmp";SDL_IOStream* io=SDL_IOFromFile(temporary.c_str(),"wb");
-        if(!io){error="Unable to create save file";return false;}
-        const bool written=SDL_WriteIO(io,data.data(),data.size())==data.size();const bool closed=SDL_CloseIO(io);
-        if(!written||!closed||!SDL_RenamePath(temporary.c_str(),path.c_str())){error="Unable to finish save file";return false;}return true;
+        if(eagler::io::ReplaceSdlFile(path,data.data(),data.size()))return true;
+        error="Unable to finish save file";return false;
     }
     bool save_scores(){
         if(!initialized)return true;
@@ -1086,8 +1085,8 @@ int run(){
             if(lifecycle.IsPaused()){pacer.Reset();SDL_Delay(10);continue;}
             const auto presented=app.graphics.backend.stats.presentations;
 #endif
-            pacer.Wait();
-            double stamp=double(SDL_GetTicksNS())/1e6;
+            double stamp=pacer.WaitForGameFrame();
+            if(stamp<0)stamp=double(SDL_GetTicksNS())/1e6;
 #ifdef __ANDROID__
             follow_vsync=timing.SingleStep();
             if(timing.frame_ms>=0)stamp=timing.frame_ms;

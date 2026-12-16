@@ -343,6 +343,9 @@ const shared = {
   roomChallenge: 'room_challengeMode',
   roomDisableFocus: 'room_th02DisableFocus',
   roomDefaultRules: 'directory_regularRules',
+  roomStartupRoute: 'room_startupRoutes',
+  roomRouteAuto: 'room_startupAuto',
+  roomRouteDirect: 'room_direct',
   roomPinnedSettings: 'multiplayer_gameSettings',
   roomCodeCopy: 'multiplayer_copyRoomCode',
   roomCodeCopied: 'status_roomCodeCopied',
@@ -947,7 +950,7 @@ const native = {
   roomOnline: ["在线","Online","オンライン"],
   roomSpectatorCount: ["{count} 人旁观","{count} spectators","観戦 {count} 人"],
   roomPrepareError: ["无法准备游戏，请检查本地资源","Could not prepare the game. Check local game files.","ゲームを準備できません。端末内のゲームファイルを確認してください。"],
-  roomWebRtcRequired: ["此运行包仅支持双人原生联机。请双方使用原生客户端，或换用支持 WebRTC 的运行包。","This build supports two native players only. Both players need the native app, or use a build with WebRTC.","このビルドはネイティブ版同士の2人プレイ専用です。両者がネイティブ版を使うか、WebRTC 対応版に切り替えてください。"],
+  roomWebRtcRequired: ["此联机房间需要支持 WebRTC 的运行包。关闭 WebRTC 后，只有支持原生 UDP 的作品可供两名原生玩家联机。","Use a build with WebRTC for this room. Without WebRTC, both players need native apps and the game must support native UDP.","このルームには WebRTC 対応版が必要です。WebRTC を無効にすると、ネイティブ UDP 対応作品でネイティブ版同士の2人プレイのみ可能です。"],
   roomChatLatest: ["跳到最新消息","Jump to latest message","最新のメッセージへ"],
   roomChatJoin: ["加入座位或旁观后可发言","Take a seat or spectate to chat","着席または観戦すると発言できます"],
   roomChatSend: ["发送消息","Send message","メッセージを送信"],
@@ -1132,6 +1135,7 @@ const native = {
 
 const overrides = {
   zh: {
+    roomRouteAuto: '线路自动',
     cloudAccountSave: '云端存档',
     clearSearch: '清空搜索',
     emptyFavorites: '暂无收藏作品',
@@ -1199,8 +1203,8 @@ const overrides = {
     newEmailCodeRequired: '请先向新邮箱获取验证码',
     emailChanged: '邮箱已更换',
   },
-  en: {searchGamesShort: 'Search', cloudAccountSave: 'In the cloud'},
-  ja: {cloudAccountSave: 'クラウドのセーブ'},
+  en: {roomRouteAuto: 'Auto route', searchGamesShort: 'Search', cloudAccountSave: 'In the cloud'},
+  ja: {roomRouteAuto: '経路自動', cloudAccountSave: 'クラウドのセーブ'},
 };
 const nativeMetadata = {
   "@profileJoined": {

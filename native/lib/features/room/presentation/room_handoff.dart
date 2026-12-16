@@ -68,14 +68,16 @@ extension _RoomHandoff on RoomController {
         origin: _relay.origin.origin,
       );
       final channel = candidate;
-      if (!_current(epoch) || _gameSerial != serial) return;
+      if (!_current(epoch) || _gameSerial != serial || !_gameOwnsRoom) return;
       listening = channel.frames.listen(
         (frame) {
           if (!_current(epoch)) return;
           if (accepted) {
-            _receive(epoch, frame);
+            if (identical(_channel, channel)) _receive(epoch, frame);
           } else if (frame['type'] == 'room-handoff-result') {
-            if (frame['ok'] == true &&
+            if (!decision.isCompleted &&
+                _gameOwnsRoom &&
+                frame['ok'] == true &&
                 frame['owner'] == 'lobby' &&
                 frame['serial'] == serial &&
                 _gameSerial == serial) {
@@ -93,20 +95,11 @@ extension _RoomHandoff on RoomController {
           }
         },
         onError: (Object _) {
-          if (accepted) _interrupted(epoch, RoomProblem.disconnected);
+          if (accepted) _channelEnded(epoch, channel, error: true);
           if (!decision.isCompleted) decision.complete();
         },
         onDone: () {
-          if (accepted) {
-            _interrupted(
-              epoch,
-              RoomProblem.disconnected,
-              terminal: RoomProblem.terminal(
-                channel.closeCode,
-                channel.closeReason,
-              ),
-            );
-          }
+          if (accepted) _channelEnded(epoch, channel);
           if (!decision.isCompleted) decision.complete();
         },
       );

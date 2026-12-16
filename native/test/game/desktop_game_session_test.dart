@@ -129,7 +129,10 @@ void main() {
   test('Desktop touch follows the device default until explicitly set', () {
     for (final id in ['th08', 'th09', 'th10', 'th11', 'th12', 'th15']) {
       final title = game(id);
-      expect(title.settings.runtime(false)!.supportsDesktopTouch, isTrue);
+      final profile = title.settings.runtime(false)!;
+      expect(profile.supportsDesktopTouch, isTrue, reason: id);
+      expect(profile.desktopFlags, contains('desktopTouch'), reason: id);
+      expect(profile.flags, isNot(contains('desktopTouch')), reason: id);
       for (final detected in [true, false]) {
         for (final manual in [null, true, false]) {
           final settings = GamePreferences.resolve(
@@ -168,27 +171,30 @@ void main() {
   });
 
   test('Desktop touch uses the packaged runtime capability', () {
-    expect(
-      game('th10').settings.runtime(true)!.supportsDesktopTouch,
-      isTrue,
-    );
-    expect(
-      arguments('th10', multiplayer: true),
-      isNot(contains('--touch-config')),
-    );
-    final args = arguments(
-      'th10',
-      multiplayer: true,
-      touchConfig: '临时/布局.json',
-    );
-    expect(
-      args,
-      containsAllInOrder([
-        '--touch-config',
-        '临时${Platform.pathSeparator}布局.json',
-        '--launcher-room',
-      ]),
-    );
+    for (final id in ['th09', 'th10']) {
+      for (final multiplayer in [false, true]) {
+        final profile = game(id).settings.runtime(multiplayer)!;
+        expect(profile.supportsDesktopTouch, isTrue);
+        expect(
+          arguments(id, multiplayer: multiplayer),
+          isNot(contains('--touch-config')),
+        );
+        final args = arguments(
+          id,
+          multiplayer: multiplayer,
+          touchConfig: '临时/布局.json',
+        );
+        expect(
+          args,
+          containsAllInOrder([
+            '--touch-config',
+            '临时${Platform.pathSeparator}布局.json',
+            if (multiplayer) '--launcher-room',
+          ]),
+        );
+        expect(args.contains('--launcher-room'), multiplayer);
+      }
+    }
   });
 
   test('Music choices resolve to the supported launch flags', () {

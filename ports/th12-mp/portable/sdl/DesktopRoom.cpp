@@ -50,6 +50,9 @@ bool DesktopRoom::configure(int argc,char** argv,std::string& error){
     if(!replaying()&&(fast_replay||recording_times())){
         error="--uncapped and --frame-times require --replay";return false;
     }
+    const char* trace_mode=SDL_getenv("TH12_TEST_ROOM_TRACE");
+    trace=trace_mode!=nullptr;
+    trace_hashes=trace_mode&&std::string_view(trace_mode)=="hash";
     if(replaying()){
         if(runtime.OutputAliases(std::filesystem::u8path(timing_file))){
             error="Frame-time output refers to a Runtime input";return false;
@@ -69,9 +72,6 @@ bool DesktopRoom::configure(int argc,char** argv,std::string& error){
         if(recording_times())frames.reserve(replay.FrameCount()+512);
         return true;
     }
-    const char* trace_mode=SDL_getenv("TH12_TEST_ROOM_TRACE");
-    trace=trace_mode!=nullptr;
-    trace_hashes=trace_mode&&std::string_view(trace_mode)=="hash";
     if(handoff){
         try{
             const auto room=th12::desktop::parse_launcher_room(eagler::netplay::RoomHost::ReadLaunch(),runtime);
@@ -213,6 +213,13 @@ void DesktopRoom::advance(Game& game){
         phase=Phase::Playing;
     }
     const auto frontier=network.NextFrame();
+    // Sample the same cursor for live and recorded play, including the last
+    // frame before playback completes or a new stage replaces the world.
+    if(trace_hashes&&frontier&&frontier!=traced_hash){
+        traced_hash=frontier;
+        host::log("TH12_ROOM_HASH %u %u %d %u",frontier,
+            th12::multiplayer::canonicalHash(),th12::stageNumber,u32(th12::score));
+    }
     if(replaying()&&frontier==session.replayFrames()){
         const auto score=u32(th12::score),recorded=session.replayScore();
         host::log("TH12_REPLAY_FINISHED %u %llu %llu",frontier,
@@ -230,11 +237,6 @@ void DesktopRoom::advance(Game& game){
     if(trace&&frontier>=traced+60){
         traced=frontier;
         host::log("TH12_ROOM_FRAME %u %d",frontier,int(network.Spectator()));
-    }
-    if(trace_hashes&&frontier&&frontier!=traced_hash){
-        traced_hash=frontier;
-        host::log("TH12_ROOM_HASH %u %u %d %u",frontier,
-            th12::multiplayer::canonicalHash(),th12::stageNumber,u32(th12::score));
     }
     if(network.Spectator()&&!network.Retired()){
         if(final_replay.empty())network.Transport().TakeSpectatorReplay(final_replay);

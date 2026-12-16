@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import {QUICK_CHAT_PHRASES} from '../../../../common/contracts/multiplayer-quick-chat.mjs';
-import {spawn} from 'node:child_process';
+import {execFileSync,spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {randomInt} from 'node:crypto';
 import {createSocket} from 'node:dgram';
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
-import {join,resolve} from 'node:path';
+import {dirname,join,resolve} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 
-// Integration fixture for the Windows --launcher-room pipes. Own only the
+// Integration fixture for the desktop --launcher-room pipes. Own only the
 // temporary profiles, the local Relay and the three processes launched here.
 const [manifest, contentRoot, output] = process.argv.slice(2);
 assert.ok(manifest && contentRoot && output, 'Expected package JSON, content directory and fresh output directory');
@@ -19,6 +19,7 @@ const content = resolve(contentRoot);
 const work = resolve(output);
 const [pkg] = JSON.parse(readFileSync(manifest, 'utf8').replace(/^\uFEFF/, ''));
 const generation = pkg.runtimeGeneration;
+const x11=process.platform==='linux';
 assert.match(generation, /^[a-f0-9]{64}$/);
 const {WebSocket} = createRequire(join(root,'services/relay/package.json'))('ws');
 
@@ -78,6 +79,21 @@ def post(hwnd,_):
 u.EnumWindows(post,0)
 `;
 async function post(ref,message,key=0,lparam=0) {
+    if (x11) {
+        // Run under Xvfb with a window manager. Target the child's window
+        // explicitly so that both players can hold a key at the same time.
+        const pid=String(ref.process.pid);
+        const window=execFileSync('xdotool',['search','--onlyvisible','--pid',pid],{encoding:'utf8'}).trim().split('\n')[0];
+        assert.match(window,/^\d+$/);
+        if (message===0x10) {
+            execFileSync('xdotool',['windowactivate','--sync',window,'key','alt+F4']);
+            return;
+        }
+        const name={18:'Alt_L',49:'1',90:'z'}[key];
+        assert.ok(name);
+        execFileSync('xdotool',[message&1?'keyup':'keydown','--window',window,name]);
+        return;
+    }
     const helper=spawn('python',['-c',closeWindows,ref.process.pid,message,key,lparam].map(String),{windowsHide:true});
     const [code]=await once(helper,'exit');
     assert.equal(code,0);
@@ -91,8 +107,8 @@ function launch(i,base,initial) {
         (spectator?'&spectator='+peer.client:'&player='+i);
     const save=join(work,'save-'+i);
     mkdirSync(save,{recursive:true});
-    const ref=child('seat-'+i,pkg.entry,['--archive',join(content,'th09.dat'),'--save',save,'--content',content,'--no-music','--launcher-room'],
-        {SDL_WINDOW_ACTIVATE_WHEN_SHOWN:'0',SDL_WINDOW_ACTIVATE_WHEN_RAISED:'0',SDL_AUDIODRIVER:'dummy',SDL_VIDEODRIVER:'windows',
+    const ref=child('seat-'+i,pkg.entry,['--archive',join(content,'th09.dat'),'--save',save,'--content',dirname(pkg.entry),'--no-music','--launcher-room'],
+        {SDL_WINDOW_ACTIVATE_WHEN_SHOWN:'0',SDL_WINDOW_ACTIVATE_WHEN_RAISED:'0',SDL_AUDIODRIVER:'dummy',SDL_VIDEODRIVER:x11?'x11':'windows',
             TH09_TEST_UDP_TRACE:'1',TH09_TEST_SPECTATOR_TRACE:'1'});
     ref.frames=()=>ref.output.split(/\r?\n/).filter(l=>l.startsWith('EAGLER_ROOM ')).map(l=>{
        try {return JSON.parse(l.slice(12));}catch{return {};}

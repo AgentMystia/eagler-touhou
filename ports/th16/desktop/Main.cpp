@@ -1,18 +1,17 @@
 // th16 原生入口：命令行 → Application（60 Hz 软件节拍，或不限帧的回放验收）。
 //
-// 职责与生命周期：SDL_RunApp 起一个进程级 Application；事件泵、节拍、帧时 CSV 与退出码都在这里，
+// 职责与生命周期：SDL 入口传入 UTF-8 参数并启动 Application；事件泵、节拍、帧时 CSV 与退出码都在这里，
 // Application 在 SDL_Quit 之前销毁（音频设备线程先于 SDL 关停）。
 //   th16 [--data-dir DIR] [--save-dir DIR] [--font TTC] [--font-map FILE] [--music-dir DIR] [--render-scale 1|2]
 //        [--replay FILE [--uncapped] [--frame-times CSV]]
 // 原版函数锚点：节拍对应 0x45a8a0 主循环的 QueryPerformanceCounter 步进；--replay 走 0x448c10 → 0x447760(1) → 0x42cb60。
-// 与相邻模块的关系：路径取自 sdl/RuntimePaths.hpp；回放观测取自 GameSession::ReplayStatus（输入读完即完成，
+// 与相邻模块的关系：路径取自 sdl/RuntimePaths.hpp；回放观测取自 GameSession::ReplayStatus（通关结算尾帧单列，
 // 未播完返回 1）；帧时 CSV 的列与 th13 / th17 桌面入口的语义一致。
 #include <eagler/io/OutputPath.hpp>
 #include "sdl/Application.hpp"
 #include "sdl/RuntimePaths.hpp"
 
 #include <SDL3/SDL.h>
-#define SDL_MAIN_HANDLED
 #include <SDL3/SDL_main.h>
 #include <GLES3/gl3.h>
 
@@ -45,10 +44,7 @@ bool argument_number(std::string_view text, unsigned& result, unsigned limit) {
 
 bool parse(Options& result, int argc, char** argv) {
     if (const char* base = SDL_GetBasePath()) paths::assets = std::string(base) + "assets";
-    if (auto* prefix = SDL_GetPrefPath("EaglerTouhou", "th16")) {
-        paths::saves = prefix;
-        SDL_free(prefix);
-    }
+    bool custom_save_dir = false;
     for (int i = 1; i < argc; ++i) {
         const std::string_view option(argv[i]);
         if (option == "--uncapped") {
@@ -58,8 +54,10 @@ bool parse(Options& result, int argc, char** argv) {
         if (++i == argc) return false;
         const std::string_view value(argv[i]);
         if (option == "--data-dir") paths::assets = value;
-        else if (option == "--save-dir") paths::saves = value;
-        else if (option == "--font") paths::gothic = value;
+        else if (option == "--save-dir") {
+            paths::saves = value;
+            custom_save_dir = true;
+        } else if (option == "--font") paths::gothic = value;
         else if (option == "--font-map") paths::mapping = value;
         else if (option == "--music-dir") paths::music = value;
         else if (option == "--replay") result.replay = value;
@@ -72,6 +70,12 @@ bool parse(Options& result, int argc, char** argv) {
                                        {std::filesystem::u8path(result.replay)})) {
         std::fputs("Frame-time output refers to an input file\n", stderr);
         return false;
+    }
+    if (!custom_save_dir) {
+        auto* prefix = SDL_GetPrefPath("EaglerTouhou", "th16");
+        if (!prefix) return false;
+        paths::saves = prefix;
+        SDL_free(prefix);
     }
     // 数据目录与 --font 都没有 ＭＳ ゴシック时回落到 Windows 自带字体
     if (paths::gothic.empty() && paths::font_path("msgothic.ttc").empty()) {
@@ -103,10 +107,13 @@ bool write_frames(const std::string& path, const Options& options, const std::ve
     return bool(file);
 }
 
-// 回放验收：按段打印进入 / 离开 / 进度，输入读完即完成；游标停住或提前离开场景都判失败
+// 回放验收：按输入段打印进入 / 离开 / 进度，未完成时游标停住或提前离开场景都判失败
 bool observe_replay(const GameSession::ReplayStatus& before, const GameSession::ReplayStatus& after, bool game_live,
                     i32& last_stage, i32& next_progress, i32& idle) {
     if (after.completed) {
+        if (after.settlement_tail)
+            std::printf("TH16_REPLAY_SETTLEMENT stage=%d consumed=%d expected=%d recorded_settlement_tail=%d\n",
+                        after.stage, after.cursor, after.expected, after.settlement_tail);
         std::printf("TH16_REPLAY_END stage=%d frame=%d score=%d\n", after.stage, after.cursor, after.score);
         return true;
     }
@@ -114,7 +121,7 @@ bool observe_replay(const GameSession::ReplayStatus& before, const GameSession::
         std::fprintf(stderr, "TH16_REPLAY_STOP reason=scene-exit stage=%d frame=%d\n", before.stage, before.cursor);
         return false;
     }
-    if (before.expected && after.stage != last_stage) {
+    if (last_stage && before.expected && after.stage != last_stage) {
         std::printf("TH16_REPLAY_LEAVE stage=%d frame=%d score=%d\n", last_stage, before.cursor, before.score);
     }
     if (after.expected && after.stage != last_stage) {
@@ -157,7 +164,7 @@ int run(const Options& options) {
     auto next = start;
     bool ok = true, completed = false, quitting = false;
     unsigned steps = 0;
-    i32 last_stage = app->replay_status().stage, next_progress = 6000, idle = 0;
+    i32 last_stage = 0, next_progress = 6000, idle = 0;
     std::vector<Sample> samples;
     if (timing) samples.reserve(120000);
     while (true) {
@@ -165,7 +172,7 @@ int run(const Options& options) {
         while (SDL_PollEvent(&event))
             if (!app->handle_event(event)) quitting = true;
         if (quitting) break;
-        // 节拍：不限帧的回放验收每轮固定一步；其余等到下一拍（落后超过一拍就重新对齐，不追帧）
+        // 回放验收每轮固定一步，正常速度由外层限速，避免墙钟补帧让采样跳过输入。
         const bool uncapped = benchmark && options.uncapped;
         auto now = SDL_GetTicksNS();
         if (!uncapped) {
@@ -176,7 +183,7 @@ int run(const Options& options) {
         const auto began = SDL_GetTicksNS();
         const GameSession::ReplayStatus before = app->replay_status();
         Application::FrameTiming frame;
-        if (uncapped) ok = app->step(timing ? &frame : nullptr);
+        if (benchmark) ok = app->step(timing ? &frame : nullptr);
         else ok = app->step_at(double(began) / 1000000000.0, timing ? &frame : nullptr);
         if (timing) {
             samples.push_back({before, began - start, SDL_GetTicksNS() - began,
@@ -216,14 +223,12 @@ int run(const Options& options) {
 }
 
 int main(int argc, char** argv) {
-    return SDL_RunApp(argc, argv, [](int count, char** args) -> int {
-        Options options;
-        if (!parse(options, count, args)) {
-            std::fputs("th16 [--data-dir DIR] [--save-dir DIR] [--font TTC] [--font-map FILE] [--music-dir DIR] "
-                       "[--render-scale 1|2] [--replay FILE [--uncapped] [--frame-times CSV]]\n",
-                       stderr);
-            return 2;
-        }
-        return run(options);
-    }, nullptr);
+    Options options;
+    if (!parse(options, argc, argv)) {
+        std::fputs("th16 [--data-dir DIR] [--save-dir DIR] [--font TTC] [--font-map FILE] [--music-dir DIR] "
+                   "[--render-scale 1|2] [--replay FILE [--uncapped] [--frame-times CSV]]\n",
+                   stderr);
+        return 2;
+    }
+    return run(options);
 }

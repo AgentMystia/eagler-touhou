@@ -1,5 +1,5 @@
 import { parseMeasuredNetplayTiming } from '../contracts/netplay-timing.mjs';
-import { isMultiplayerProductId, multiplayerConfigForProduct, multiplayerInputTimingPolicy } from '../contracts/product-catalog.mjs';
+import {calibrationReportData} from './calibration-report-data.mjs';
 
 let report: Record<string, unknown> | null = null;
 let button: HTMLButtonElement | null = null;
@@ -13,30 +13,9 @@ export function resetCalibrationReport() {
 
 export function recordCalibrationReport(value: unknown, parent: HTMLElement, currentNetwork: () => string) {
   const timing = parseMeasuredNetplayTiming(value);
-  if (!timing || timing.route === 'spectator') return;
-  const raw = value as Record<string, unknown>;
-  const calibration = raw.calibration as Record<string, unknown> | undefined;
-  if (!calibration || !Array.isArray(calibration.players) || ![2,3].includes(calibration.players.length)) return;
-  const game = String(calibration.game);
-  if (!isMultiplayerProductId(game)) return;
-  const policy = multiplayerInputTimingPolicy(multiplayerConfigForProduct(game));
-  if (!policy.measuredStartup || (!policy.rollback && timing.adonisMode !== 1)) return;
-  const players = calibration.players as Array<Record<string, unknown>>;
-  if (!players.every((p, index) => p.player === index && Number.isInteger(p.p95Us) &&
-    Number(p.p95Us) >= 1 && Number(p.p95Us) <= 1_000_000 && Number.isInteger(p.samples) &&
-    Number(p.samples) >= 96 && Number(p.samples) <= 120 && p.lost === 120 - Number(p.samples))) return;
-  report = {
-    schema: `eagler-touhou/${game.slice(0,4)}-calibration-report/1`, game,
-    ...timing, completedAt: calibration.completedAt, runtimeBuild: calibration.build,
-    localPlayer: calibration.localPlayer,
-    players: players.map(p => ({ player: p.player, p95Us: p.p95Us, samples: p.samples, lost: p.lost, minUs:p.minUs, maxUs:p.maxUs, meanUs:p.meanUs })),
-    formula: 'B=max(1,ceil(floor(max(players.p95Us)/2)*60/1000000)); automatic hybrid P=min(configuredReserve,B-1), configuredReserve<=2; automatic D=B-P>=1',
-    measurement: 'Startup input-channel RTT; arrival-triggered echo and high-resolution clock; frozen for this match',
-    method:calibration.method,intervalMs:calibration.intervalMs,tailWaitMs:calibration.tailWaitMs,
-    scope:calibration.scope,
-    probes:calibration.probes,windowStart:calibration.windowStart,windowEnd:calibration.windowEnd,
-    userAgent: navigator.userAgent,
-  };
+  const data = timing && calibrationReportData(timing, value as Record<string, unknown>, navigator.userAgent);
+  if (!data) return;
+  report = data;
   if (!button) {
     button = document.createElement('button');
     button.id = 'netplayCalibrationReport'; button.type = 'button';

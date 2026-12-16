@@ -138,6 +138,50 @@ std::vector<u32> pcm_reference(Assets& assets, const std::string& thbgm, const s
 }
 
 #ifndef TH16_AUDIO_REFERENCE_CAPTURE
+// 0x4711f0 与 0x45e8d0 的零档均返回 -10000，混音时应完全静音。
+void check_mute(Assets& assets, const std::string& thbgm, Report& report) {
+    AudioDevice audio;
+    audio.music = &assets.music;
+    audio.thbgm_path = thbgm;
+    std::string failure;
+    if (!start_music(audio, assets, false, failure)) {
+        report.check(false, "mute test initialization: " + failure);
+        return;
+    }
+    auto audible = [&] {
+        float pcm[kBlockFrames * 2];
+        bool nonzero = false;
+        for (int i = 0; i < 8; ++i) {
+            if (!audio.mix(pcm, kBlockFrames)) {
+                report.check(false, "mute test mix");
+                return false;
+            }
+            // 首块允许混音器平滑过渡。
+            if (i > 0) for (float sample : pcm) nonzero |= sample != 0.f;
+        }
+        return nonzero;
+    };
+    MusicOutput& bgm = audio.music_output();
+    const auto original = assets.music.volume;
+    report.check(audible(), "music before mute");
+    assets.music.volume = 0;
+    bgm.set_volume(0);
+    report.check(!audible(), "zero music volume is silent");
+    assets.music.volume = original;
+    bgm.set_volume(0);
+    report.check(audible(), "music after unmute");
+    bgm.pause();
+    SoundOutput& sfx = audio.sfx_output();
+    constexpr int voice = 0;
+    sfx.set_volume(voice, SoundEffects::voice_volume(0, 100));
+    sfx.play(voice, 1);
+    report.check(audible(), "looping effect before mute");
+    sfx.set_volume(voice, SoundEffects::voice_volume(0, 0));
+    report.check(!audible(), "zero effect volume is silent");
+    sfx.set_volume(voice, SoundEffects::voice_volume(0, 100));
+    report.check(audible(), "looping effect after unmute");
+}
+
 // 设备回调供数：主线程（游戏线程）休眠时供数继续；挂起即停；恢复续供；回调运行中并发改混音器
 void device_cycle(Assets& assets, const std::string& thbgm, const std::string& music, Report& report, const char* what) {
     AudioDevice audio;
@@ -218,6 +262,7 @@ int run(int argc, char** argv) {
     }
     trace.close();
     report.check(bool(trace), "PCM trace written");
+    check_mute(assets, thbgm, report);
     device_cycle(assets, thbgm, music, report, "thbgm.dat");
     device_cycle(assets, "", music, report, "music OGG");
     return report.exit("th16-audio-device");

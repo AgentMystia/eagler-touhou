@@ -39,6 +39,7 @@ test('both th15 mixers keep SFX alive with absent music, reject damaged music an
     const module = resolve(output, game + '.mjs');
     run(process.env.PYTHON || 'python', [resolve(sdk, 'upstream/emscripten/em++.py'),
       '-O1', '-std=c++17', '--use-port=sdl3', '-I' + resolve(root, 'common/include'), '-I' + resolve(source, 'sdl'),
+      ...(game === 'th15-mp' ? ['-DTH15_MULTIPLAYER=1'] : []),
       ...['game/SoundEffects.cpp', 'game/MusicLayout.cpp', 'game/MusicCommands.cpp', 'sdl/AudioDevice.cpp'].map(p => resolve(source, p)),
       resolve(root, 'ports/th15/web/tests/sdl/missing-music.cpp'), '--no-entry', '-sMODULARIZE=1', '-sEXPORT_ES6=1',
       '-sENVIRONMENT=node', '-sALLOW_MEMORY_GROWTH=1', '-sEXPORTED_RUNTIME_METHODS=FS,UTF8ToString',

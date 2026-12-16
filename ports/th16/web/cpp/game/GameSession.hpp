@@ -116,10 +116,12 @@ public:
     bool load_replay_file(const char* path);
     // 宿主验收回放：装入文件、按 0x447760(1) 取开局关卡后直接进场景 7（与 harness 的 replay-check 同序）
     bool start_replay_file(const char* path);
-    // 回放观测：关卡 / 当前段游标 / 期望帧 / 分数 / 对局进行中 / 输入已读完（完成后保持到装入下一份回放）
+    // 回放观测以输入段为准。通关后原作回放直接回标题，录制时的结算尾帧单列。
     struct ReplayStatus {
         i32 stage = 0, cursor = 0, expected = 0, score = 0;
+        i32 settlement_tail = 0;
         bool active = false, completed = false;
+        void set_segment(const ReplayStageSegment& segment, i32 consumed, bool final_clear);
     };
     ReplayStatus replay_status() const;
     // 0x43ce10 case 0xd / 0x447760(1)：按回放取开局关卡（stage_choice < 0 取首段）与用户块中的机体 / 难度 / 季节

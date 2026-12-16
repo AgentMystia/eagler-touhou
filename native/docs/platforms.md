@@ -2,7 +2,9 @@
 
 启动器共用 `lib/main.dart`、账号、导航与作品目录。当前游戏宿主覆盖 Windows、Linux 和 Android。其他平台仅列工程准备情况。
 
-桌面程序从启动器旁的 `native-runtime/<产品>/bin` 载入，联机包另核对房间版本。Android 从同一 App 的独立进程加载，默认包只含 th10。五库测试包包含 th08、th09、th10、th10mp、th11，构建结果与公开发布分开记录。[验收明细](../../docs/architecture/native-platforms-details.md)
+桌面程序从启动器旁的 `native-runtime/<产品>/bin` 载入，联机包另核对房间版本。Android 从同一 App 的独立进程加载。[运行库清单](../../common/android/assets/android-runtimes.json)默认只选 th10，完整构建可选 th08、th09、th10、th10mp、th11、th12、th15。th09 的单人和对战共用一库，th10 的单人和合作分库。[验收明细](../../docs/architecture/native-platforms-details.md)
+
+以下记录区分构建、启动器交接和游戏内验证。独立运行录像只覆盖该游戏宿主。测试包的内容和设备覆盖范围随构建而变，公开发布以发布页为准。
 
 桌面房间传输目标在安装时提供 `bin/native-room.json`，由运行包文件清单校验。`webRtc: false` 表示玩家只能加入两席原生 UDP 对局。启动器在准备、席位变动和开局时核对玩家，冲突时撤销准备并保留座位。观战独立走观战流。旧包未声明时由宿主协商并检查。变更构建开关后需重新安装和封包，同步更新启动器。不能根据作品编号或是否带有 WebRTC 动态库判断游戏传输能力。
 
@@ -10,16 +12,22 @@
 
 修改确定性逻辑、输入编码、握手或录像语义后，先移除目标的旧修订声明，用新基准实测。确认兼容再沿用旧修订，行为不兼容则追加新修订并保留旧映射。新增平台或更换传输实现时也要复验开局和确认帧。
 
-| 编号 | 平台 | 已配置 | 尚需验收 |
+| 编号 | 平台 | 工程与本地验证 | 尚需验收 |
 | --- | --- | --- | --- |
 | PLAT-01 | Windows | x64 本地包通过 Flutter 启动服务打开 th08、th09、th10、th11 单人窗口并正常返回。th09、th10mp 已验本机双人开局、发言及异常回房。 | 最新跨网实战和设备音频另验。[窗口验收](library.md#桌面窗口) |
 | PLAT-02 | macOS | 官方 Runner、macOS 12 起的工程配置、联网和用户选取文件读写权限、项目图标。会话使用本应用的系统钥匙串。 | 在 Mac 编译、登录恢复、文件选择、窗口按钮、输入法、签名与公证。 |
-| PLAT-03 | Linux | GTK Runner、WPE WebKit 账号容器与共用桌面启动服务已接线。 | 在 Linux 编译并验证分发依赖、账号、文件选择、实际启动、音频与回房。 |
+| PLAT-03 | Linux | Debian 13 x64 的 Flutter 发布版在 Xvfb 下冷启动，发现 th10-mp 运行库。账号页断网时可重试并返回大厅。 | 继续验证在线登录、文件选择、启动器进入游戏、音频与回房，并在实体桌面复测。 |
 | PLAT-04 | iOS | 官方 Runner 与 SceneDelegate、iOS 15 起的工程配置、钥匙串权限和 `touhouonline` 链接、项目图标。 | 在 Mac 编译，iPhone/iPad 的冷启动、返回手势、安全区、旋转、键盘和系统选择器。 |
-| PLAT-05 | Android 与 Chromebook | arm64、x64 五库测试包已验包。Android 11 已验证 th11 导入、进入一面、切后台恢复和退出。 | th11 帧时、最新包回归和 x64 设备待验。Chromebook 的 Linux 容器按 Linux 验收。 |
+| PLAT-05 | Android 与 Chromebook | arm64-v8a、x86_64 七库测试包通过签名、16 KiB 对齐与房间身份检查。Android 11 已验证 th11 导入、进入一面、切后台恢复和退出。 | 重新构建后复核两种 ABI，补齐实体设备帧时、手势、音频与联机验证。Chromebook 的 Linux 容器按 Linux 验收。 |
 | PLAT-06 | 鸿蒙 | 暂缓独立平台接入。 | 需要恢复此平台工作时，先核对 Flutter 发行版和所有原生插件。 |
 
-macOS、Linux 与 iOS 目录来自 Flutter 3.50.1 官方模板，本轮只核对这些平台的工程配置与 Dart 回归。[添加桌面平台](https://docs.flutter.dev/platform-integration/desktop#add-desktop-support-to-an-existing-flutter-app)
+### 本地测试范围
+
+- **Windows x64**。th16 安装目录预置同名、同长度、同时间戳的错误文件后重新安装。入口和 19 个 DLL 的哈希均与干净安装一致。运行演示录像时，这 20 个模块都从安装目录加载。
+- **Linux x64**。Flutter 3.50.3 与 WPE 2.48.3 的离线测试覆盖两次冷启动。另从独立安装目录运行 th13 的 Lunatic 和 Extra 录像，两份终分匹配。该构建未在 Flutter 目录开放 th13。
+- **Android x86_64**。API 37 模拟器使用 16 KiB 页和 SwiftShader。七库测试包（SHA-256 前缀 `2bfc82cbe5`）中，th08、th10、th11、th12、th15 通过 Flutter 选取数据并进入一面，th09 复用已导入数据进入一面。后续测试包（`d68c971778`）复验 th11 和 th15，其中 th15 从中断存档恢复。上述测试未覆盖 th10mp 实际对局或 arm64-v8a 安装。
+
+macOS、Linux 与 iOS 目录来自 Flutter 3.50.1 官方模板，初次接入时只核对了工程配置与 Dart 回归。[添加桌面平台](https://docs.flutter.dev/platform-integration/desktop#add-desktop-support-to-an-existing-flutter-app)
 
 [初次平台配置记录](evidence/platform-configuration.json)校验了 Apple 属性文件、三个 iOS 应用签名配置、最低系统版本、地址协议、Linux 桌面入口和 35 个图标条目。其依赖对照反映当时的图标生成器接入；当前版本以 pubspec.lock 为准。这些静态检查不代表系统权限、签名或原生插件已运行通过。
 
@@ -59,7 +67,13 @@ Windows 构建应用内账号网页还需要将 [NuGet CLI](https://learn.micros
 
 当前锁定 InAppWebView 6.2.0-beta.3 及其官方 Linux 实现 0.1.0-beta.1，采用完整官方预发布依赖组。Linux 容器与其他平台共用账号入口、Cookie 和返回逻辑，已生成原生及 Dart 注册。WPE WebKit 2.54 起将 `WPE_SETTING_DISABLE_ANIMATIONS` 更名为 `WPE_SETTING_REDUCED_MOTION`；Linux 构建通过 `wpe_settings_compat` 强制包含兼容头，Pub 缓存保持原文件。[官方 Linux 包](https://pub.dev/packages/flutter_inappwebview_linux)
 
-`flutter_webrtc` 1.6.3 在 Linux 上写入仅供 Windows 读取的宿主 messenger 全局变量；Clang `-Werror` 会将其判为 `unused-but-set-global`。Linux 构建通过 `webrtc_unused_messenger_compat` 对该插件关闭该诊断，Pub 缓存保持原文件。[flutter_webrtc](https://pub.dev/packages/flutter_webrtc)
+配置时还会用插件选中的 WPE WebKit 开发包编译并链接探测 `webkit_web_view_get_theme_color`。Debian 13 的 WPE WebKit 2.48.3 缺少该接口，此时仅该插件的页面主题色查询返回空值。提供该接口的系统继续读取网页主题色。更换系统库后需要重新运行 CMake 配置。
+
+`flutter_webrtc` 1.6.3 在 Linux 上写入仅供 Windows 读取的宿主 messenger 全局变量。Clang `-Werror` 会将其判为 `unused-but-set-global`。Linux 构建通过 `webrtc_unused_messenger_compat` 对该插件关闭该诊断，Pub 缓存保持原文件。[flutter_webrtc](https://pub.dev/packages/flutter_webrtc)
+
+Flutter 3.50.3 的 Linux x64 发布包位于 `build/linux/x64/release/bundle`。如果旧工程首次配置因插件下载中断，重试前请查看该构建目录的 `CMakeCache.txt`。仅当默认安装目录误留为 `/usr/local` 时，在 `native` 下运行 `cmake -S linux -B build/linux/x64/release -U CMAKE_INSTALL_PREFIX` 再构建。保留显式设置的分发目录。
+
+Debian 13 x64 在普通用户的 D-Bus 会话中使用 GNOME Keyring、Xvfb 和软件 OpenGL 验证了账号登录表单的显示与关闭，保留 WebKit 沙箱。运行库发现通过桌面启动服务读取真实安装包的身份进行验证。未使用真实账号或加入公共房间。
 
 Linux 的 WPE 插件还要求 epoxy、Wayland Server、libsecret、libwpe 与 WPE WebKit 2.0 开发库，后端使用 WPEPlatform 与其 headless 组件，或官方插件支持的 FDO 后端。可先使用以下命令检查已安装库；缺失时按发行版提供的软件包安装。底层 nativeapi 还需要 GTK 3、X11 和 Xi 开发库。具体版本与依赖探测以所锁插件的 CMake 和构建入口为准。[WPE 配置](https://github.com/pichillilorenzo/flutter_inappwebview/blob/master/flutter_inappwebview_linux/WPE_BACKEND.md)
 
