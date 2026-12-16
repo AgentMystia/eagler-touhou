@@ -1841,7 +1841,9 @@ bool run_replay(std::vector<FrameSample>& samples){
     auto next=started;
     unsigned stalled=0;
     while(!closing){
-        if(!config.uncapped&&!eagler::presentation::SwapPacesFrames(SDL_GL_GetCurrentWindow()))pace(next,SDL_NS_PER_SECOND/60);
+        // A synchronized swap can finish sooner than one 60 Hz logic tick
+        // on high-refresh displays, and logic-only playback never swaps.
+        if(!config.uncapped)pace(next,SDL_NS_PER_SECOND/60);
         poll_input_events();
         if(closing)break;
         const auto before=app.netplay.NextFrame();
