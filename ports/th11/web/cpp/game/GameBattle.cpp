@@ -55,9 +55,6 @@ bool GameBattle::initialize(i32 character,i32 subtype,i32 difficulty) {
     animations.camera_delta=compositor.world_camera.animation_delta;
     stage=std::make_unique<Stage>(animations,resources.stage->background,resources.core.text,compositor.clear_color,u16((resources.stage_number&1)+3));
     stage->active_camera=&compositor.world_camera;
-#ifdef TH_ENABLE_THPRAC
-    stage->practice_game_frame=&frame;stage->practice_replay_has_stage5=practice&&practice->enabled&&practice->fix_stage6_replay&&replaying&&practice_replay_has_stage5;
-#endif
     if(!stage->initialize(resources.stage->scene,resources.stage_number,compositor.world_camera)){last_error=-1008;error=stage->error;return false;}
     enemy_commands.stage=stage.get();
     spells.selection=character*3+subtype;spells.stage=resources.stage_number;spells.replay=replaying;
@@ -120,9 +117,6 @@ bool GameBattle::next_stage(GameResources& source,u32 number){
     outgoing_stage=std::move(stage);
     stage=std::make_unique<Stage>(animations,resources.stage->background,resources.core.text,compositor.clear_color,u16((number&1)+3));
     stage->active_camera=&compositor.world_camera;
-#ifdef TH_ENABLE_THPRAC
-    stage->practice_game_frame=&frame;stage->practice_replay_has_stage5=practice&&practice->enabled&&practice->fix_stage6_replay&&replaying&&practice_replay_has_stage5;
-#endif
     if(!stage->initialize(resources.stage->scene,number,compositor.world_camera,false)){error=stage->error;return false;}
     enemy_commands.stage=stage.get();enemy_animations.resources[2]={&resources.stage->enemies,9};
     create_dialogue();spells.stage=number;

@@ -31,7 +31,7 @@ struct PracticeState {
     int warp=0,spell_category=0;
     u32 cheats=0,tracker_misses=0,tracker_bombs=0;
     bool map_inf_life_to_no_continue=false,force_boss_move_down=false,lock_marisa_b=false;
-    bool show_keyboard_monitor=false,show_lock_timer=false,fix_stage6_replay=false;
+    bool show_keyboard_monitor=false,show_lock_timer=false,fix_stage6_replay=true;
     bool disable_master_display=false;
     float boss_move_down_range=.5f;
     int locked_formation=0;

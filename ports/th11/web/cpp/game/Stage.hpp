@@ -64,8 +64,7 @@ public:
     u32& background_color;
     u16 file_id;
     SceneCamera* active_camera=nullptr;
-    const u32* practice_game_frame=nullptr;
-    bool practice_replay_has_stage5=false;
+    bool align_replay_camera=false;
     // Draw-only camera endpoint pair; StageState keeps its native layout.
     SceneCamera previous_camera;
     bool camera_valid=false,camera_discontinuity=false;
