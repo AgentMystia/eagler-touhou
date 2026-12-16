@@ -7,7 +7,8 @@ import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {targets,root} from './inputs.mjs';
 const selected=process.env.EAGLER_PORT_CHECK_GAMES?JSON.parse(process.env.EAGLER_PORT_CHECK_GAMES):null;
-const directories=[...new Set(targets().filter(target=>!selected||selected.includes(target.game)).map(target=>target.directory))];
+const gate=JSON.parse(readFileSync(new URL('./shared-checks.json',import.meta.url),'utf8')).gates.find(g=>g.id==='held-touch-continuity');
+const directories=[...new Set(targets().filter(target=>!gate.excludeGames.includes(target.game)&&(!selected||selected.includes(target.game))).map(target=>target.directory))];
 function native(directory, fixture, includes, sources=[], prepare=()=>{}) {
  const temp=mkdtempSync(join(tmpdir(),'eagler-held-touch-'));
  try{
@@ -30,7 +31,26 @@ function deltaFunctions(source) {
  return ['GetPlayerDelta','SetPlayerDelta','TakePlayerDelta','ConsumePlayerDelta']
   .map(name=>functionSource(source,new RegExp('(?:bool|void) Touch::'+name+'\\('))).join('\n');
 }
-for(const directory of directories.filter(directory => !["ports/th01","ports/th02","ports/th03","ports/th04"].includes(directory))){
+for(const directory of directories){
+ if(directory==='ports/th143'){
+  test(directory+' held drag resumes after a blocked stage and consumes each delta once',async()=>{
+   const {createTouchInput}=await import(pathToFileURL(resolve(root,directory,'web/host-motion.mjs')));
+   for(const mode of ['touch','touch-unlimited']){
+    let active=true;
+    const motions=[];
+    const input=createTouchInput({options:()=>({touchEnabled:true,touchMovementMode:mode,touchSensitivity:100}),
+      stageActive:()=>active,pulse(){},focus(){},motion:(...args)=>motions.push(args)});
+    const event=(type,x)=>input.event({type,id:7,x,y:0.5});
+    event('down',0.25);event('move',0.28125);input.step();
+    active=false;event('move',0.3125);input.step();
+    active=true;input.step();event('move',0.34375);input.step();input.step();
+    input.cancel();event('move',0.375);input.step();
+    const delta=[20,0,mode==='touch-unlimited'?1:0];
+    assert.deepEqual(motions,[delta,delta]);
+   }
+  });
+  continue;
+ }
  if(directory==='ports/th128-mp'){
   test(directory+' held contact is sampled on consecutive synchronized frames until release',async()=>{
    const {createSeatInput,TH128_HELD}=await import(pathToFileURL(resolve(root,directory,'runtime/seat-input.mjs')));
