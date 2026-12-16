@@ -63,9 +63,13 @@ bool rollback_initialize(){
     if(!netplay.AllowsRollback()||netplay.ReadOnly())return true;
     if(!rollback_journal.Reset({14,32*1024*1024,65536,true,true}))
         return rollback_fail("TH11 rollback history allocation failed");
+#ifdef __EMSCRIPTEN__
+    // Only the WebGL batcher queues draws. Deferring clears alone on native
+    // would erase the already drawn frame just before presentation.
     graphics.backend.residentUploads=true;
     graphics.backend.queuedUploads=true;
     graphics.backend.deferredRaster=true;
+#endif
     rollback_world=std::make_unique<WorldRollback>(session);return true;
 }
 touhou::input::TouchState multiplayer_touch_state() const {
