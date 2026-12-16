@@ -50,7 +50,6 @@ void sdl_loop_stop();
 void sdl_loop_pause(u32);
 void sdl_keys_clear();
 #endif
-bool sdl_desktop_frame(bool profile=false,double scheduled_ms=-1);
 i32 sdl_loop_tick(BrowserRuntime*,double,u32);
 void sdl_music_source(u32);
 void sdl_music_enabled(u32);

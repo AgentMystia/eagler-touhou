@@ -6,6 +6,11 @@
 #include <SDL3/SDL_timer.h>
 #include <eagler/input/LauncherKeyboard.hpp>
 
+namespace th08 {
+// Both desktop hosts share Main.cpp. A negative timestamp uses the host clock.
+extern "C" bool sdl_desktop_frame(bool profile=false,double scheduled_ms=-1);
+}
+
 namespace th08::desktop {
 struct TickTiming {
     std::uint64_t logic=0, draw=0, present=0, audio=0;
