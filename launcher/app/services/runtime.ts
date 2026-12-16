@@ -5,6 +5,7 @@ import {isCompetition} from '../../../common/contracts/competition.mjs';
 // below. No candidate UI, core replacement or test oracle is imported.
 import type {Translate} from '../i18n';
 import {directPreloadRuntimeUrl} from './direct-preload-runtime';
+import {watchRuntimeDensity} from './runtime-density';
 import {liveRuntimeEntryAuthorized, requireTh128MultiplayerPreview, requireTh128PreviewRoomGeneration} from './runtime-entry-authority';
 import {errorText} from './error-text';
 import {GameDataAcquisitionError} from './game-data-acquisition';
@@ -52,6 +53,7 @@ export interface RuntimeFilesystem {
   writeFile(path: string, bytes: Uint8Array, options: { canOwn: boolean }): void;
 }
 export interface RuntimeWindow extends RuntimeMessageTarget, RuntimeAudioWindow {
+  dispatchEvent?(event: Event): boolean;
   readonly core?: {eagler_touch_configure?(enabled: number, held: number): number};
   readonly devicePixelRatio?: number;
   readonly __eaglerRoomHud?: {
@@ -373,6 +375,11 @@ export function createRuntimeService(options: RuntimeServiceOptions) {
   let fileSession: FileSessionOwner | null = null;
   function invalidateFileSession() { fileSession?.invalidate(); }
   let firstFrameWatchdog: Timer | null = null;
+  let stopDensityWatch: (() => void) | undefined;
+  function clearDensityWatch() {
+    stopDensityWatch?.();
+    stopDensityWatch = undefined;
+  }
   function clearFirstFrameWatchdog() {
     if (firstFrameWatchdog !== null) timers.clearTimeout(firstFrameWatchdog);
     firstFrameWatchdog = null;
@@ -402,6 +409,7 @@ export function createRuntimeService(options: RuntimeServiceOptions) {
     if (snapshot.saveUnavailable) throw new RuntimeSessionSupersededError();
   }
   function rejectPending(error: unknown) {
+    clearDensityWatch();
     clearFirstFrameWatchdog();
     for (const item of pending.values()) { timers.clearTimeout(item.timer); item.reject(error); }
     pending.clear();
@@ -1256,6 +1264,7 @@ export function createRuntimeService(options: RuntimeServiceOptions) {
     assertCurrent(token);
     const plan = preparedPlan;
     if (plan?.runtimeVariant !== 'multiplayer') throw new RuntimeSessionSupersededError();
+    clearDensityWatch();
     clearFirstFrameWatchdog(); launchRequested = false;
     for (const waiter of [...waiters]) if (waiter.kind === 'first-frame' && waiter.token.id === token.id) {
       waiters.delete(waiter);timers.clearTimeout(waiter.timer);waiter.reject(new RuntimeSessionSupersededError());
@@ -1310,6 +1319,8 @@ export function createRuntimeService(options: RuntimeServiceOptions) {
         runtimeIdentity(token).runtime === display;} catch {return false;}
     };
     const nativeTouch = launcherControlContext && options.configureDisplay?.(display, launcherControlContext, current);
+    clearDensityWatch();
+    stopDensityWatch = watchRuntimeDensity(display, current, timers);
     if (nativeTouch && display.Module) display.Module.onTouchPanel = open => {
       if (current()) update({touchPanelOpen: open});
     };

@@ -119,6 +119,29 @@ function fixture({onFrameRetired, onUpdateReady, onNetworkChange, worker, servic
   fixtures.push(result); return result;
 }
 
+test('SDL display follows DPR changes without touch and stops at frame retirement', async () => {
+  const f = fixture(), resized = [];
+  f.runtime.core = {eagler_touch_configure() {}};
+  f.runtime.devicePixelRatio = 1;
+  f.runtime.dispatchEvent = event => {resized.push([event.type, f.runtime.devicePixelRatio]); return true;};
+  await f.prepare(managedPlan('th11', {touchEnabled: false}));
+  const launch = f.service.launch();
+  f.ack('launch'); await launch;
+  f.timers.advance(500);
+  for (const scale of [2, 2, 1.25, 1]) {
+    f.runtime.devicePixelRatio = scale;
+    f.timers.advance(500);
+  }
+  assert.deepEqual(resized, [['resize', 2], ['resize', 1.25], ['resize', 1]]);
+  f.runtime.document = {};
+  f.runtime.devicePixelRatio = 3;
+  f.timers.advance(500);
+  assert.equal(resized.length, 3, 'old timer cannot resize a replacement document');
+  f.frame.isConnected = false;
+  f.service.disposeDetachedFrame();
+  assert.equal(f.timers.pending.size, 0);
+});
+
 test('Runtime uses the ordinary Host entry and shared Runtime generation URL', async () => {
   const codeRequests = [];
   const f = fixture({async prepareCode(entry, options) {
@@ -263,6 +286,10 @@ test('room return keeps the same engine, synchronizes first and rejects first fr
 
 test('native menu return cancels an unfinished first-frame wait without retiring the loaded engine',async()=>{
   const f=fixture(),plan=managedPlan('th11',{netplayMode:'lan',netplaySpectator:true,netplayPlayer:1,netplayUrl:'wss://relay.invalid/',alwaysHitbox:true});plan.runtimeVariant='multiplayer';await f.prepare(plan,{roomReturn:true});
+  const resizes = [];
+  f.runtime.core = {eagler_touch_configure() {}};
+  f.runtime.devicePixelRatio = 1;
+  f.runtime.dispatchEvent = () => {resizes.push(f.runtime.devicePixelRatio); return true;};
   const document=f.runtime.document,epoch=f.service.getSnapshot().epoch;
   const launching=f.service.launch({awaitFirstFrame:true}),cancelled=assert.rejects(launching,/SUPERSEDED/);
   await flush();const message=f.ack('launch');await flush();
@@ -274,7 +301,13 @@ test('native menu return cancels an unfinished first-frame wait without retiring
   assert.equal(restored.options.netplayPlayer,undefined);assert.equal(restored.options.alwaysHitbox,true);
   assert.equal(f.service.getSnapshot().phase,'prepared');assert.equal(f.service.getSnapshot().roomPreview,true);
   assert.equal(f.service.getSnapshot().epoch,epoch);assert.equal(f.runtime.document,document);
+  f.runtime.devicePixelRatio = 2;
+  f.timers.advance(500);
+  assert.deepEqual(resizes, [], 'room preview must not receive game resizes');
   const next=f.service.launch();await flush();f.ack('launch');await next;
+  f.runtime.devicePixelRatio = 1.5;
+  f.timers.advance(500);
+  assert.deepEqual(resizes, [1.5], 'only the new launch owns display changes');
   assert.equal(f.service.getSnapshot().launched,true);
 });
 
