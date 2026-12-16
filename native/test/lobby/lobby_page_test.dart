@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show PointerDeviceKind;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:material_ui/material_ui.dart';
 import 'package:touhouonline/shared/ui/launcher_pressable.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -1036,6 +1036,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(createAction(), isNull);
         expect(find.text(strings.lobbyMembershipUnconfirmed), findsOneWidget);
+        expect(find.byType(SnackBar), findsNothing);
         if (device == 'mobile-narrow') {
           directory.setRecoverySupport(false);
           await tester.pumpAndSettle();
