@@ -1,4 +1,7 @@
 #include <eagler/io/OutputPath.hpp>
+#ifdef _WIN32
+#include <eagler/io/WindowsFilePath.hpp>
+#endif
 
 #include <cassert>
 #include <chrono>
@@ -41,6 +44,26 @@ int main()
     assert(rejected);
     assert(OutputAliasesInput(hard_link, {input}));
     assert(OutputAliasesInput(input, {{}, hard_link}));
+
+#ifdef _WIN32
+    using eagler::io::WindowsFilePath;
+    const std::wstring segment(90, L'\u957f');
+    const auto deep = directory / segment / segment / segment;
+    const auto extended = WindowsFilePath(deep);
+    assert(extended.native().find(L"\\\\?\\") == 0);
+    assert(WindowsFilePath(extended) == extended);
+    const auto unc = fs::path(L"\\\\server\\share") / segment / segment / segment;
+    assert(WindowsFilePath(unc).native() == L"\\\\?\\UNC\\" + unc.native().substr(2));
+    assert(fs::create_directories(extended));
+    fs::create_hard_link(input, extended / "alias.rpy");
+    assert(OutputAliasesInput(deep / "alias.rpy", {input}));
+    assert(OutputAliasesInput(input, {deep / "." / "alias.rpy"}));
+    assert(!OutputAliasesInput(deep / "output.csv", {input}));
+    fs::remove(extended / "alias.rpy");
+    fs::remove(extended);
+    fs::remove(WindowsFilePath(deep.parent_path()));
+    fs::remove(WindowsFilePath(deep.parent_path().parent_path()));
+#endif
 
     // Windows executable suffixes change stat permission bits, not file identity.
     const auto executable_link = directory / "input.exe";
