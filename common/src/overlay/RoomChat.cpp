@@ -357,11 +357,16 @@ bool HandleRoomChatEvent(const SDL_Event& event) {
         CancelInput();
         return false;
     }
-    if ((event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP) &&
-        event.key.windowID && event.key.windowID != id) return false;
-    if (nav.keys.confirm && !composer.editing &&
-        (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP) &&
-        BoundToGame(event.key.scancode)) return false;
+    const bool keyboard = event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP;
+    if (keyboard && event.key.windowID && event.key.windowID != id) return false;
+#ifndef __EMSCRIPTEN__
+    // Physical keys can still be down when the editor returns control to the game.
+    if (keyboard && composer.editing) eagler::input::Keyboard().Handle(event,true);
+#endif
+    // Enter ends editing on key-down. Release it in ImGui even when the
+    // key-up now belongs to a game binding or a menu shortcut.
+    if (!composer.editing && event.type == SDL_EVENT_KEY_UP) overlay.HandleEvent(event);
+    if (keyboard && !composer.editing && nav.keys.confirm && BoundToGame(event.key.scancode)) return false;
     if (event.type == SDL_EVENT_KEY_UP &&
         (event.key.scancode == SDL_SCANCODE_LALT || event.key.scancode == SDL_SCANCODE_RALT)) {
         selecting.reset();
@@ -369,7 +374,7 @@ bool HandleRoomChatEvent(const SDL_Event& event) {
         if (!expanded) CancelInput();
         return true;
     }
-    if (!composer.editing && (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP)) {
+    if (keyboard && !composer.editing) {
         const auto key = event.key.scancode;
         const bool press = event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat;
         if (key == SDL_SCANCODE_TAB && !(event.key.mod & (SDL_KMOD_ALT | SDL_KMOD_CTRL | SDL_KMOD_GUI))) {
@@ -396,7 +401,7 @@ bool HandleRoomChatEvent(const SDL_Event& event) {
             }
         }
     }
-    if (expanded && !composer.editing && (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP)) {
+    if (expanded && keyboard && !composer.editing) {
         const auto key = event.key.scancode;
         if (!nav.keys.confirm && (key == SDL_SCANCODE_LEFT || key == SDL_SCANCODE_RIGHT)) {
             if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
