@@ -18,7 +18,23 @@ test('Original assets: 2x raster, visible loading and movable Stage Clear', {tim
  try{
  browser=await launchBrowser();const page=await browser.newPage({viewport:{width:1300,height:1000}});page.on('pageerror',e=>errors.push(String(e)));await page.goto('http://127.0.0.1:'+server.address().port+'/');await page.waitForFunction(()=>window.fixture,{timeout:90000});
  await page.evaluate(async fonts=>{const c=fixture;c.FS.mkdir('/fonts');c.FS.mkdir('/save');c.FS.mount(c.IDBFS,{},'/save');await new Promise((ok,no)=>c.FS.syncfs(true,e=>e?no(e):ok()));for(const name of fonts)c.FS.writeFile('/fonts/'+name,new Uint8Array(await(await fetch('/fonts/'+name)).arrayBuffer()));c.FS.writeFile('/th15.dat',new Uint8Array(await(await fetch('/th15.dat')).arrayBuffer()));c._th15_render_scale(2);c._th15_music_enabled(0);if(!c._th15_prepare_loading())throw Error('Loading failed');},fonts);
- await page.locator('canvas').screenshot({path:resolve(output,'loading-signature.png')});
+ // Inspect the presented image, including the one-shot frame before game entry.
+ // WebGL can discard the drawing buffer between the render and this assertion.
+ async function checkLoading(name){
+  const png=await page.locator('canvas').screenshot({path:resolve(output,name+'.png')});
+  const visible=await page.evaluate(async encoded=>{
+   const image=await createImageBitmap(await (await fetch('data:image/png;base64,'+encoded)).blob());
+   const ctx=new OffscreenCanvas(image.width,image.height).getContext('2d');
+   ctx.drawImage(image,0,0);
+   image.close();
+   const pixels=ctx.getImageData(0,0,ctx.canvas.width,ctx.canvas.height).data;
+   let lit=0;
+   for(let i=0;i<pixels.length;i+=4)if(Math.max(pixels[i],pixels[i+1],pixels[i+2])>12)lit++;
+   return lit;
+  },png.toString('base64'));
+  assert.ok(visible>100,name+' must display loading artwork before resource work');
+ }
+ await checkLoading('loading-signature');
  await page.evaluate(()=>{const c=fixture;c._application_render_scale(2);c._application_test_music_enabled(0);window.decode=p=>new TextDecoder().decode(c.HEAPU8.subarray(p,c.HEAPU8.indexOf(0,p)));window.state=()=>Array.from(c.HEAP32.subarray(c._application_state()/4,c._application_state()/4+16));window.life=()=>Array.from(new Float32Array(c.HEAPU8.buffer,c._application_test_lifecycle(),6));window.step=(held=0,pressed=0)=>{if(!c._application_step(held,pressed,0,60,0))throw Error(decode(c._application_error())+' state='+state());return state();};window.frames=n=>{for(let i=0;i<n;i++)step();};window.key=k=>{step(k,k);step();};window.waitMenu=(screen,phase=2,limit=350)=>{for(let n=0;n<limit;n++){const s=step();if(s[0]===0&&s[8]===screen&&s[9]===phase)return s;}throw Error('Menu timed out '+state());};window.choose=(cursor,screen)=>{c._application_title_select(cursor);key(1);return waitMenu(screen);};if(!c._application_initialize(0))throw Error(decode(c._application_error()));waitMenu(1);});
  await page.locator('canvas').screenshot({path:resolve(output,'title-2x.png')});
  for(const [cursor,screen,name] of [[3,12,'replay'],[4,11,'player-data']]){
@@ -27,7 +43,7 @@ test('Original assets: 2x raster, visible loading and movable Stage Clear', {tim
   await page.evaluate(()=>{key(2);waitMenu(1);});
  }
  const loading=await page.evaluate(()=>{choose(0,5);choose(1,6);choose(1,7);key(1);for(let n=0;n<250;n++){if(life()[4]===1)return {state:state(),life:life()};step();}throw Error('No published game loading frame');});assert.equal(loading.state[0],0);
- await page.locator('canvas').screenshot({path:resolve(output,'loading-game.png')});
+ await checkLoading('loading-game');
  await page.evaluate(()=>{step();if(state()[0]!==1)throw Error('Game entry failed');fixture._application_test_protection(100000);frames(245);});
  assert.equal(await page.evaluate(()=>fixture._application_test_ascii_1280()),1,'Stage HUD uses the original 1280 atlas with logical digit sizes');
  await page.locator('canvas').screenshot({path:resolve(output,'game-2x.png')});
